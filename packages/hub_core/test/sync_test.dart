@@ -25,18 +25,20 @@ class SqliteSyncDb implements SyncDb {
   Dialect get dialect => Dialect.sqlite;
 
   @override
-  List<Map<String, Object?>> select(String sql, List<Object?> params) => [
-    for (final r in db.select(sql, params)) Map.of(r),
-  ];
+  Future<List<Map<String, Object?>>> select(
+    String sql,
+    List<Object?> params,
+  ) async => [for (final r in db.select(sql, params)) Map.of(r)];
 
   @override
-  void execute(String sql, List<Object?> params) => db.execute(sql, params);
+  Future<void> execute(String sql, List<Object?> params) async =>
+      db.execute(sql, params);
 
   @override
-  void transaction(void Function() body) {
+  Future<void> transaction(Future<void> Function() body) async {
     db.execute('BEGIN IMMEDIATE');
     try {
-      body();
+      await body();
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -51,7 +53,7 @@ void main() {
   late SqliteSyncDb cloudDb;
   late CloudIngest cloud;
 
-  setUp(() {
+  setUp(() async {
     dir = Directory.systemTemp.createTempSync('bula_sync_');
     cafe = Cafe(dir, sqlite: true)..setUp();
     ok(cafe.send('visit.open', 'v1', {'table_id': 'table-1'}, actor: 'w1'));
@@ -87,13 +89,13 @@ void main() {
     );
     ok(cafe.send('visit.close', 'v1', {}, actor: 'cash'));
     cloudDb = SqliteSyncDb();
-    cloud = CloudIngest(cloudDb)
-      ..registerHub(
-        tenantId: tenant,
-        branchId: branch,
-        hubId: 'hub-a',
-        writerGeneration: 1,
-      );
+    cloud = CloudIngest(cloudDb);
+    await cloud.registerHub(
+      tenantId: tenant,
+      branchId: branch,
+      hubId: 'hub-a',
+      writerGeneration: 1,
+    );
   });
 
   tearDown(() async {
@@ -104,7 +106,7 @@ void main() {
 
   SqliteHubStore store() => cafe.hub.store as SqliteHubStore;
 
-  IngestResult upload(List<HubEvent> events) => cloud.ingest(
+  Future<IngestResult> upload(List<HubEvent> events) => cloud.ingest(
     tenantId: tenant,
     branchId: branch,
     hubId: 'hub-a',
@@ -113,11 +115,11 @@ void main() {
   );
 
   /// Uploads the outbox in small batches, marking each accepted batch.
-  void drainOutbox({int batch = 3}) {
+  Future<void> drainOutbox({int batch = 3}) async {
     while (true) {
       final events = store().unsyncedEvents(limit: batch);
       if (events.isEmpty) return;
-      final r = upload(events);
+      final r = await upload(events);
       expect(r.status, IngestStatus.accepted, reason: r.message);
       store().markSynced(r.receivedSeq);
     }
@@ -128,7 +130,7 @@ void main() {
   ];
 
   test('the cloud ends with exactly the hub rows, table by table', () async {
-    drainOutbox();
+    await drainOutbox();
     expect(store().unsyncedSeqs(), isEmpty);
     await cafe.hub.close();
     final hubDb = sqlite3.open(cafe.dbPath);
@@ -146,11 +148,11 @@ void main() {
     cafe.open();
   });
 
-  test('a resent batch (lost acknowledgement) changes nothing', () {
+  test('a resent batch (lost acknowledgement) changes nothing', () async {
     final events = store().unsyncedEvents();
-    expect(upload(events).status, IngestStatus.accepted);
+    expect((await upload(events)).status, IngestStatus.accepted);
     final before = rows(cloudDb.db, 'payment');
-    final again = upload(events);
+    final again = await upload(events);
     expect(again.status, IngestStatus.accepted);
     expect(again.receivedSeq, events.last.seq);
     expect(rows(cloudDb.db, 'payment'), before);
@@ -160,9 +162,9 @@ void main() {
     );
   });
 
-  test('a gap is refused and nothing of the batch is kept', () {
+  test('a gap is refused and nothing of the batch is kept', () async {
     final events = store().unsyncedEvents();
-    final r = upload(events.skip(2).toList());
+    final r = await upload(events.skip(2).toList());
     expect(r.status, IngestStatus.gap);
     expect(r.receivedSeq, 0);
     expect(
@@ -171,47 +173,51 @@ void main() {
     );
   });
 
-  test('a changed event with a used seq is a conflict, never overwritten', () {
-    final events = store().unsyncedEvents();
-    expect(upload(events).status, IngestStatus.accepted);
-    final p = events.firstWhere((e) => e.type == 'payment.recorded');
-    final forged = HubEvent(
-      writerGeneration: p.writerGeneration,
-      seq: p.seq,
-      type: p.type,
-      entityId: p.entityId,
-      revision: p.revision,
-      data: {...p.data, 'amount_santim': 1},
-      committedAt: p.committedAt,
-    );
-    expect(upload([forged]).status, IngestStatus.conflict);
-    expect(
-      cloudDb.db
-          .select("SELECT amount_santim FROM payment WHERE id = 'p1'")
-          .single
-          .columnAt(0),
-      12733,
-    );
-  });
+  test(
+    'a changed event with a used seq is a conflict, never overwritten',
+    () async {
+      final events = store().unsyncedEvents();
+      expect((await upload(events)).status, IngestStatus.accepted);
+      final p = events.firstWhere((e) => e.type == 'payment.recorded');
+      final forged = HubEvent(
+        writerGeneration: p.writerGeneration,
+        seq: p.seq,
+        type: p.type,
+        entityId: p.entityId,
+        revision: p.revision,
+        data: {...p.data, 'amount_santim': 1},
+        committedAt: p.committedAt,
+      );
+      expect((await upload([forged])).status, IngestStatus.conflict);
+      expect(
+        cloudDb.db
+            .select("SELECT amount_santim FROM payment WHERE id = 'p1'")
+            .single
+            .columnAt(0),
+        12733,
+      );
+    },
+  );
 
-  test('an old hub (lower writer generation) cannot write', () {
-    cloud.registerHub(
+  test('an old hub (lower writer generation) cannot write', () async {
+    await cloud.registerHub(
       tenantId: tenant,
       branchId: branch,
       hubId: 'hub-a',
       writerGeneration: 2,
     );
-    expect(upload(store().unsyncedEvents()).status, IngestStatus.staleWriter);
     expect(
-      cloud
-          .ingest(
-            tenantId: tenant,
-            branchId: 'other',
-            hubId: 'hub-a',
-            writerGeneration: 1,
-            events: const [],
-          )
-          .status,
+      (await upload(store().unsyncedEvents())).status,
+      IngestStatus.staleWriter,
+    );
+    expect(
+      (await cloud.ingest(
+        tenantId: tenant,
+        branchId: 'other',
+        hubId: 'hub-a',
+        writerGeneration: 1,
+        events: const [],
+      )).status,
       IngestStatus.unknownBranch,
     );
   });

@@ -73,3 +73,10 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Tests: hub_core 97 (journal) and 95 + 2 skipped (SQLite); `scripts/check.ps1` all passed.
 - Not proven: the PostgreSQL file has not run on PostgreSQL (none installed; install needs approval). API transport, API language (D-27), prototype wiring are next.
 - Git: local commit only; not pushed.
+
+## 2026-12-20 — local PostgreSQL + A36 update
+- Owner approved installing PostgreSQL with pgAdmin. EDB installer 17.12-4 (417 MB, SHA-256 matched winget, signed by EnterpriseDB), with server, pgAdmin 4 and command-line tools; StackBuilder left out. `listen_addresses` changed from `*` to `localhost` (laptop is on public Wi-Fi). Credentials in the Git-ignored `.env.postgres-dev`.
+- `test/postgres_test.dart`: cloud schema, ingest, row-level security and constraints on real PostgreSQL; all 5 pass. Found and fixed: JSONB key order made resends look like conflicts.
+- Cloud ingest is now async (`SyncDb` futures), as a real driver is.
+- A36: prototype release APK reinstalled (SHA-256 23039619…, no source change since the build); `dumpsys battery reset` done.
+- `scripts/check.ps1` all passed. Local commit only; not pushed.

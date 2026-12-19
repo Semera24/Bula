@@ -7,6 +7,7 @@ library;
 
 import 'dart:convert';
 
+import 'command.dart';
 import 'domain.dart';
 import 'hub.dart';
 import 'schema.dart';
@@ -16,11 +17,12 @@ import 'store.dart';
 /// SQLite with the same business tables.
 abstract interface class SyncDb {
   Dialect get dialect;
-  List<Map<String, Object?>> select(String sql, List<Object?> params);
-  void execute(String sql, List<Object?> params);
+  Future<List<Map<String, Object?>>> select(String sql, List<Object?> params);
+  Future<void> execute(String sql, List<Object?> params);
 
-  /// Runs [body] in one transaction: all of it commits or none.
-  void transaction(void Function() body);
+  /// Runs [body] in one transaction: all of it commits or none (rolled back
+  /// when [body] throws).
+  Future<void> transaction(Future<void> Function() body);
 }
 
 enum IngestStatus {
@@ -67,7 +69,7 @@ class CloudIngest {
 
   /// Registers the hub that writes for a branch (pairing, BULA-403/503).
   /// A higher [writerGeneration] replaces the previous hub (failover).
-  void registerHub({
+  Future<void> registerHub({
     required String tenantId,
     required String branchId,
     required String hubId,
@@ -83,25 +85,25 @@ class CloudIngest {
     [tenantId, branchId, hubId, writerGeneration],
   );
 
-  IngestResult ingest({
+  Future<IngestResult> ingest({
     required String tenantId,
     required String branchId,
     required String hubId,
     required int writerGeneration,
     required List<HubEvent> events,
-  }) {
+  }) async {
     late IngestResult result;
     var start = 0;
     try {
-      db.transaction(() {
-        final hub = db.select(
+      await db.transaction(() async {
+        final hub = (await db.select(
           _q(
             'SELECT hub_id, writer_generation, received_seq FROM branch_hub '
             'WHERE tenant_id = ? AND branch_id = ?'
             '${_pg ? ' FOR UPDATE' : ''}',
           ),
           [tenantId, branchId],
-        ).firstOrNull;
+        )).firstOrNull;
         if (hub == null) {
           result = const IngestResult(IngestStatus.unknownBranch, 0);
           return;
@@ -115,13 +117,13 @@ class CloudIngest {
         for (final e in events) {
           if (e.seq <= received) {
             // Resent after a lost acknowledgement: must be identical.
-            final stored = db.select(
+            final stored = (await db.select(
               _q(
                 'SELECT type, entity_id, revision, data FROM sync_event '
                 'WHERE tenant_id = ? AND branch_id = ? AND seq = ?',
               ),
               [tenantId, branchId, e.seq],
-            ).single;
+            )).single;
             final same =
                 stored['type'] == e.type &&
                 stored['entity_id'] == e.entityId &&
@@ -145,10 +147,10 @@ class CloudIngest {
             );
             throw const _Abort();
           }
-          _apply(tenantId, branchId, hubId, e);
+          await _apply(tenantId, branchId, hubId, e);
           received = e.seq;
         }
-        db.execute(
+        await db.execute(
           _q(
             'UPDATE branch_hub SET received_seq = ? '
             'WHERE tenant_id = ? AND branch_id = ?',
@@ -163,13 +165,19 @@ class CloudIngest {
     return result;
   }
 
+  /// Same content, whatever the key order: PostgreSQL JSONB reorders keys.
   static bool _sameJson(Object? stored, Map<String, Object?> data) {
     final s = stored is String ? jsonDecode(stored) : stored;
-    return jsonEncode(s) == jsonEncode(data);
+    return canonicalJson(s) == canonicalJson(data);
   }
 
-  void _apply(String tenantId, String branchId, String hubId, HubEvent e) {
-    db.execute(
+  Future<void> _apply(
+    String tenantId,
+    String branchId,
+    String hubId,
+    HubEvent e,
+  ) async {
+    await db.execute(
       _q(
         'INSERT INTO sync_event (tenant_id, branch_id, seq, hub_id, '
         'writer_generation, type, entity_id, revision, data, committed_at) '
@@ -189,13 +197,13 @@ class CloudIngest {
         e.committedAt,
       ],
     );
-    final prev = db.select(
+    final prev = (await db.select(
       _q(
         'SELECT revision, state FROM sync_entity '
         'WHERE tenant_id = ? AND id = ?',
       ),
       [tenantId, e.entityId],
-    ).firstOrNull;
+    )).firstOrNull;
     final prevRevision = (prev?['revision'] as int?) ?? 0;
     if (e.revision != prevRevision + 1) {
       throw StateError(
@@ -208,7 +216,7 @@ class CloudIngest {
       _ => null,
     };
     final state = projectEntity(prevState, e.type, e.data);
-    db.execute(
+    await db.execute(
       _q(
         'INSERT INTO sync_entity (tenant_id, branch_id, id, revision, state, '
         'last_seq) VALUES (?, ?, ?, ?, ${_pg ? 'CAST(? AS JSONB)' : '?'}, ?) '
@@ -233,7 +241,7 @@ class CloudIngest {
       final cols = full.keys.toList();
       String ph(String c) =>
           _pg && types[c] == ColType.ts ? 'CAST(? AS TIMESTAMPTZ)' : '?';
-      db.execute(
+      await db.execute(
         _q(
           'INSERT INTO ${row.table} (${cols.join(', ')}) '
           'VALUES (${cols.map(ph).join(', ')}) '

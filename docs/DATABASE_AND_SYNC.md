@@ -1,6 +1,6 @@
 # Database and sync: one schema for the hub and the cloud
 
-Status: 2026-12-19. Built and tested on the hub side (SQLite). The cloud side (PostgreSQL) is generated and its sync rules are tested against a SQLite stand-in. It has not yet been run on a real PostgreSQL server: see "Not yet proven".
+Status: 2026-12-20. Built and tested on both sides: the hub on SQLite, and the cloud on a local PostgreSQL 17 (schema, ingest, row-level security and constraints). Not yet on a Zergaw server: see "Not yet proven".
 
 ## The decision in one paragraph
 
@@ -102,11 +102,32 @@ Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the othe
   - a gap is refused and rolled back;
   - a forged event is a conflict;
   - a stale hub and an unknown branch are refused.
-- `scripts/check.ps1`: all passed (hub_core 97 on the journal, 95 + 2 skipped on SQLite, prototype 27, staff 1).
+- `test/postgres_test.dart` (real PostgreSQL 17.12, local):
+  - the schema applies, and every tenant table forces row-level security;
+  - the ingest, uploading in batches of 3, ends with exactly the hub's rows in every table;
+  - a resent batch changes nothing, and a gap is rolled back;
+  - another tenant (or no tenant set) sees nothing and cannot insert into tenant A;
+  - PostgreSQL refuses negative santim, unknown methods, a cash payment that carries a reference, `ready_qty > qty`, a visit marked open that still has a close time, VAT above 100 % and dangling foreign keys.
+
+  It found one real bug: JSONB reorders keys, so a resent event looked like a conflict. Events are now compared as canonical JSON.
+- `scripts/check.ps1`: all passed 2026-12-20 (hub_core 102 on the journal, 100 + 2 skipped on SQLite, both including the PostgreSQL tests; prototype 27; staff 1).
+
+## Local PostgreSQL (development laptop)
+
+- PostgreSQL 17 with pgAdmin 4 (EDB installer from winget's `PostgreSQL.PostgreSQL.17` entry, SHA-256 checked). It listens on **localhost only**, port 5432.
+- The credentials are in `.env.postgres-dev` at the repo root. The file is ignored by Git and its values are never written into docs or chat. pgAdmin 4: add a server with host `localhost`, port `5432`, user `postgres` and the `PGPASSWORD` from that file.
+- `test/postgres_test.dart` runs when that file and `psql` exist; otherwise it skips. In a throwaway database `bula_test` it:
+  - applies `db/postgres/0001_bula_cloud.sql`;
+  - creates the non-owner role `bula_api` (no superuser, no RLS bypass);
+  - runs the cloud ingest through psql;
+  - compares every business table with the hub's SQLite rows;
+  - checks row-level security across two tenants;
+  - checks that PostgreSQL's own constraints refuse bad money and states.
+- The cloud ingest is async (`SyncDb` returns futures), as a real PostgreSQL driver is.
 
 ## Not yet proven
 
-- **The PostgreSQL SQL has not been executed.** No PostgreSQL is installed here (installing needs owner approval; the Windows binaries zip is roughly 300 MB, to be confirmed before any download). The cloud sync rules were tested on SQLite with the same tables. First step on a real server: run `0001_bula_cloud.sql`, then the sync tests against PostgreSQL.
+- **Not yet on a Zergaw server.** Tested on PostgreSQL 17.12 on this laptop. The server setup (TLS, backups, roles, firewall) is part of BULA-403/503.
 - Cloud API and transport: the HTTPS endpoint, hub authentication and the hub-side upload loop. The cloud API language is open: see D-26.
 - The prototype app still uses its in-memory demo store. Connecting the screens to the hub commands is the next build step (BULA-105/201/202).
 - Stock, expenses, tip payouts, SMS payment matching and reports tables come in later schema versions.
