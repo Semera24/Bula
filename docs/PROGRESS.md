@@ -27,3 +27,8 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - FAIL confirmed on Samsung: second crash → crash dialog → hub unreachable (F-2).
 - Reboot with PIN: hub starts only after first unlock, 24 s after unlock (F-3).
 - Phone Wi-Fi kept off (public library network). Wi-Fi LAN test pending a private network. Report §9.
+
+## 2026-12-19 night — BULA-102 status
+- Preliminary real Wi-Fi run (A36 hub ↔ PC, public library Wi-Fi, internet on): 500/0 lost, p95 384 ms.
+- Owner has no second Android device: two-device private Wi-Fi gate DEFERRED to first pilot café / when hardware is available (owner decision).
+- Review summary for ChatGPT: docs/spikes/BULA-102_REVIEW_SUMMARY.md. Next steps A–E there; none started.

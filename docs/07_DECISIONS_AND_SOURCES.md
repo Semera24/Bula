@@ -54,3 +54,6 @@ Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository i
 
 ## Sources added
 - Android local network permission (hub accepting incoming connections also needs ACCESS_LOCAL_NETWORK at target SDK 37+), per owner's review of https://developer.android.com/privacy/local-network-permission (not re-fetched by Claude in this task).
+
+## 19 Dec 2026 (night)
+- Owner: no second Android device available; the two-device private Wi-Fi (WAN off) gate is deferred, not waived. Laptop must stay on library Wi-Fi (the session needs internet), so the phone-hotspot test was not run.
