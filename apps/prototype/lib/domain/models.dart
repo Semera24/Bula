@@ -243,3 +243,19 @@ String formatBirr(int santim, {bool withUnit = true}) {
 /// Stock quantity for display: "46", "2.5".
 String formatQty(double v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+
+/// Outcome of a PIN check.
+class PinResult {
+  const PinResult.ok() : ok = true, attemptsLeft = null, lockedFor = null;
+  const PinResult.wrong(int left)
+    : ok = false,
+      attemptsLeft = left,
+      lockedFor = null;
+  const PinResult.locked(Duration d)
+    : ok = false,
+      attemptsLeft = null,
+      lockedFor = d;
+  final bool ok;
+  final int? attemptsLeft;
+  final Duration? lockedFor;
+}

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app/access.dart';
 import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
@@ -120,12 +121,7 @@ PreferredSizeWidget bulaAppBar(
   actions: [
     ...actions,
     LangButton(light: dark),
-    IconButton(
-      tooltip: 'Prototype home',
-      icon: const Icon(Icons.apps_rounded),
-      onPressed: () =>
-          Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false),
-    ),
+    const AccountButton(),
     const SizedBox(width: 6),
   ],
 );
@@ -361,6 +357,70 @@ void showToast(
 }
 
 /// Centers content with a max width on large screens.
+/// Signed-in user's menu: switch user (shared tablet) and, in demo builds
+/// only, the prototype home. Signed out: demo home only.
+class AccountButton extends StatelessWidget {
+  const AccountButton({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final me = context.me;
+    void go(String r) =>
+        Navigator.of(context).pushNamedAndRemoveUntil(r, (_) => false);
+    if (me == null) {
+      return kDemoMode
+          ? IconButton(
+              tooltip: context.t('demoHome'),
+              icon: const Icon(Icons.apps_rounded),
+              onPressed: () => go('/'),
+            )
+          : const SizedBox(width: 8);
+    }
+    return PopupMenuButton<String>(
+      key: const Key('account-menu'),
+      tooltip: context.b(me.name),
+      onSelected: (v) {
+        if (v == 'switch') {
+          context.scope.session.signOut();
+          go('/login');
+        } else {
+          go('/');
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          enabled: false,
+          child: Text('${context.b(me.name)} · ${roleLabel(context, me.role)}'),
+        ),
+        PopupMenuItem(
+          value: 'switch',
+          child: Row(
+            children: [
+              const Icon(Icons.switch_account_rounded, size: 20),
+              const SizedBox(width: 10),
+              Text(context.t('switchUser')),
+            ],
+          ),
+        ),
+        if (kDemoMode)
+          PopupMenuItem(
+            value: 'home',
+            child: Row(
+              children: [
+                const Icon(Icons.apps_rounded, size: 20),
+                const SizedBox(width: 10),
+                Text(context.t('demoHome')),
+              ],
+            ),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: StaffAvatar(me, size: 34),
+      ),
+    );
+  }
+}
+
 class MaxWidth extends StatelessWidget {
   const MaxWidth({super.key, required this.child, this.width = 1200});
   final Widget child;

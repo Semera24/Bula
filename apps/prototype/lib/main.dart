@@ -7,9 +7,11 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
+import 'app/access.dart';
 import 'app/scope.dart';
 import 'app/theme.dart';
 import 'demo/demo_store.dart';
+import 'screens/access_denied_screen.dart';
 import 'screens/admin_web_screen.dart';
 import 'screens/cashier_screen.dart';
 import 'screens/kitchen_screen.dart';
@@ -34,14 +36,30 @@ class BulaPrototype extends StatefulWidget {
 class _BulaPrototypeState extends State<BulaPrototype> {
   // The only place the demo store is created. Swap here for the hub client.
   final repo = DemoRestaurantStore();
+  final navigatorKey = GlobalKey<NavigatorState>();
+  late final SessionState session = _startSession();
+
   // Deep links (web hash URL, or Android `--es route`) may carry ?lang=am.
-  final session = SessionState()
-    ..lang =
-        Uri.parse(WidgetsBinding.instance.platformDispatcher.defaultRouteName)
-                .queryParameters['lang'] ==
-            'am'
-        ? 'am'
-        : 'en';
+  // Demo builds only: `as=<staff id>` starts signed in, for screenshots.
+  SessionState _startSession() {
+    final q = Uri.parse(
+      WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+    ).queryParameters;
+    final s = SessionState()..lang = q['lang'] == 'am' ? 'am' : 'en';
+    final as = q['as'];
+    if (kDemoMode && as != null && repo.staffById(as) != null) s.signIn(as);
+    s.onLocked = () => navigatorKey.currentState?.pushNamedAndRemoveUntil(
+      '/login',
+      (_) => false,
+    );
+    return s;
+  }
+
+  @override
+  void dispose() {
+    session.dispose();
+    super.dispose();
+  }
 
   static final Map<String, WidgetBuilder> routes = {
     '/': (_) => const LauncherScreen(),
@@ -62,24 +80,40 @@ class _BulaPrototypeState extends State<BulaPrototype> {
   Widget build(BuildContext context) => AppScope(
     repo: repo,
     session: session,
-    child: ListenableBuilder(
-      listenable: session,
-      builder: (context, _) => MaterialApp(
-        title: 'Bula',
-        debugShowCheckedModeBanner: false,
-        theme: bulaTheme(),
-        locale: Locale(session.lang),
-        supportedLocales: const [Locale('en'), Locale('am')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        onGenerateRoute: (s) {
-          final uri = Uri.parse(s.name ?? '/');
-          final b = routes[uri.path] ?? routes['/']!;
-          return MaterialPageRoute<void>(builder: b, settings: s);
-        },
+    // Any touch counts as activity for the inactivity lock.
+    child: Listener(
+      onPointerDown: (_) => session.touch(),
+      child: ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => MaterialApp(
+          navigatorKey: navigatorKey,
+          title: 'Bula',
+          debugShowCheckedModeBanner: false,
+          theme: bulaTheme(),
+          locale: Locale(session.lang),
+          supportedLocales: const [Locale('en'), Locale('am')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          onGenerateRoute: (s) {
+            final uri = Uri.parse(s.name ?? '/');
+            final path = routes.containsKey(uri.path) ? uri.path : '/';
+            final me = session.staffId == null
+                ? null
+                : repo.staffById(session.staffId!);
+            // Route guard (QA-001). Default deny lives in accessFor.
+            final WidgetBuilder b = switch (accessFor(path, me)) {
+              RouteAccess.allowed => routes[path]!,
+              RouteAccess.needsSignIn => (_) => LoginScreen(
+                next: path == '/' ? null : s.name,
+              ),
+              RouteAccess.denied => (_) => AccessDeniedScreen(route: path),
+            };
+            return MaterialPageRoute<void>(builder: b, settings: s);
+          },
+        ),
       ),
     ),
   );

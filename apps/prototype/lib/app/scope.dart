@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/models.dart';
@@ -5,9 +7,18 @@ import '../domain/restaurant_repository.dart';
 import 'strings.dart';
 
 /// Language + signed-in user for the prototype session.
+///
+/// Shared tablet rules (QA-003): signing out or switching user clears the
+/// signed-in user; after [idleLimit] without a touch the session locks and
+/// [onLocked] sends the app back to sign-in.
 class SessionState extends ChangeNotifier {
+  SessionState({this.idleLimit = const Duration(minutes: 3)});
+
+  final Duration idleLimit;
   String lang = 'en';
   String? staffId;
+  VoidCallback? onLocked;
+  Timer? _idle;
 
   void toggleLang() {
     lang = lang == 'en' ? 'am' : 'en';
@@ -16,7 +27,30 @@ class SessionState extends ChangeNotifier {
 
   void signIn(String id) {
     staffId = id;
+    touch();
     notifyListeners();
+  }
+
+  void signOut() {
+    _idle?.cancel();
+    staffId = null;
+    notifyListeners();
+  }
+
+  /// Any touch while signed in restarts the inactivity timer.
+  void touch() {
+    if (staffId == null) return;
+    _idle?.cancel();
+    _idle = Timer(idleLimit, () {
+      signOut();
+      onLocked?.call();
+    });
+  }
+
+  @override
+  void dispose() {
+    _idle?.cancel();
+    super.dispose();
   }
 }
 
@@ -44,6 +78,10 @@ extension BulaContext on BuildContext {
   String b(Bilingual v) => v.of(lang);
   bool get wide => MediaQuery.sizeOf(this).width >= 900;
   bool get medium => MediaQuery.sizeOf(this).width >= 600;
+  StaffMember? get me {
+    final id = scope.session.staffId;
+    return id == null ? null : repo.staffById(id);
+  }
 }
 
 String payLabel(BuildContext c, PayMethod m) => c.t(switch (m) {

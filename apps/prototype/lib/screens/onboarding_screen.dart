@@ -16,7 +16,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int step = 0;
   String type = 'both';
   bool service = true;
-  bool hub = true;
   final tables = {'indoor': 8, 'terrace': 5, 'vip': 2};
   final pays = {
     PayMethod.telebirr,
@@ -194,16 +193,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ],
             ),
             const SizedBox(height: 18),
+            // QA-004: no casual hub switch. Making a device the hub is an
+            // owner-only step with secure pairing (Devices & hub).
             Card(
-              child: SwitchListTile(
-                value: hub,
-                onChanged: (v) => setState(() => hub = v),
-                secondary: const Icon(
+              child: ListTile(
+                key: const Key('hub-setup-info'),
+                leading: const Icon(
                   Icons.router_rounded,
                   color: BulaColors.green,
                 ),
                 title: Text(context.t('hubDevice')),
-                subtitle: Text(context.t('hubDeviceSub')),
+                subtitle: Text(context.t('hubSetupLater')),
               ),
             ),
           ],

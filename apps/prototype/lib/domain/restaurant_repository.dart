@@ -14,7 +14,9 @@ abstract interface class RestaurantRepository implements Listenable {
 
   List<StaffMember> get staff;
   StaffMember? staffById(String id);
-  bool checkPin(String staffId, String pin);
+
+  /// Checks a staff PIN with attempt limiting (5 wrong → locked 30 s).
+  PinResult checkPin(String staffId, String pin, {DateTime? now});
 
   List<MenuCategory> get categories;
   List<MenuItem> get menu;

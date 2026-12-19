@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app/access.dart';
 import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
@@ -25,11 +26,19 @@ class _PosScreenState extends State<PosScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final arg = ModalRoute.of(context)?.settings.arguments;
-    tableId ??= arg is String
-        ? arg
-        : context.repo.tables
-              .firstWhere((t) => t.status != TableStatus.free)
-              .id;
+    // QA-001: only tables this user may order for (own or free).
+    final mine = [
+      for (final t in context.repo.tables)
+        if (canOrderFor(context.me, t)) t,
+    ];
+    final requested = arg is String
+        ? mine.where((t) => t.id == arg).firstOrNull
+        : null;
+    tableId ??=
+        (requested ??
+                mine.where((t) => t.status != TableStatus.free).firstOrNull ??
+                mine.first)
+            .id;
   }
 
   int get count => cart.values.fold(0, (s, l) => s + l.qty);
@@ -48,7 +57,7 @@ class _PosScreenState extends State<PosScreen> {
   void send() {
     if (cart.isEmpty) return;
     final repo = context.repo;
-    final me = context.scope.session.staffId ?? 's-abebe';
+    final me = context.scope.session.staffId!;
     final t = repo.tableById(tableId!);
     final o = repo.submitOrder(
       tableId: t.id,
@@ -204,10 +213,11 @@ class _TablePicker extends StatelessWidget {
     onSelected: onChanged,
     itemBuilder: (_) => [
       for (final t in context.repo.tables)
-        PopupMenuItem(
-          value: t.id,
-          child: Text('${context.t('table')} ${t.label}'),
-        ),
+        if (canOrderFor(context.me, t))
+          PopupMenuItem(
+            value: t.id,
+            child: Text('${context.t('table')} ${t.label}'),
+          ),
     ],
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

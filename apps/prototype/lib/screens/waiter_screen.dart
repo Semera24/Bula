@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app/access.dart';
 import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
@@ -32,12 +33,13 @@ class _WaiterScreenState extends State<WaiterScreen> {
   String area = 'indoor';
   bool mineOnly = false;
 
-  String get me => context.scope.session.staffId ?? 's-abebe';
+  // The route guard guarantees a signed-in user here.
+  String get me => context.scope.session.staffId!;
 
   @override
   Widget build(BuildContext context) {
     final repo = context.repo;
-    final waiter = repo.staffById(me) ?? repo.staff.first;
+    final waiter = context.me!;
     final ready = [
       for (final o in repo.orders)
         if (o.status == OrderStatus.ready && o.waiterId == waiter.id) o,
@@ -255,6 +257,8 @@ class _TableTile extends StatelessWidget {
     final repo = context.repo;
     final color = tableColor(table.status);
     final bill = repo.billFor(table.id);
+    // QA-001: other waiters' tables show occupancy only, never amounts.
+    final detail = canSeeTableDetails(context.me, table);
     final waiter = table.waiterId == null
         ? null
         : repo.staffById(table.waiterId!);
@@ -322,7 +326,7 @@ class _TableTile extends StatelessWidget {
                 ],
               ),
               const Spacer(),
-              if (bill.total > 0)
+              if (detail && bill.total > 0)
                 Text(
                   formatBirr(bill.total),
                   style: const TextStyle(
@@ -350,8 +354,14 @@ class _TableTile extends StatelessWidget {
       backgroundColor: BulaColors.cream,
       builder: (sheet) {
         final repo = context.repo;
-        final orders = repo.ordersForTable(table.id);
+        final viewer = context.me;
+        final detail = canSeeTableDetails(viewer, table);
+        final mayOrder = canOrderFor(viewer, table);
+        final orders = detail ? repo.ordersForTable(table.id) : <Order>[];
         final bill = repo.billFor(table.id);
+        final assigned = table.waiterId == null
+            ? null
+            : repo.staffById(table.waiterId!);
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -373,6 +383,31 @@ class _TableTile extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
+                if (!detail)
+                  Row(
+                    key: const Key('occupancy-only'),
+                    children: [
+                      const Icon(
+                        Icons.lock_outline_rounded,
+                        color: BulaColors.muted,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          context
+                              .t('assignedToOther')
+                              .replaceFirst(
+                                '{name}',
+                                assigned == null
+                                    ? '—'
+                                    : context.b(assigned.name),
+                              ),
+                          style: const TextStyle(color: BulaColors.muted),
+                        ),
+                      ),
+                    ],
+                  ),
                 for (final o in orders)
                   for (final l in o.lines)
                     Padding(
@@ -408,7 +443,9 @@ class _TableTile extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 16),
-                if (table.status == TableStatus.free)
+                if (!mayOrder)
+                  const SizedBox.shrink()
+                else if (table.status == TableStatus.free)
                   FilledButton.icon(
                     onPressed: () {
                       repo.seatTable(table.id, 2, me);

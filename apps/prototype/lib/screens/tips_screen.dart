@@ -12,7 +12,16 @@ class TipsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = context.repo;
-    final tips = repo.tips;
+    final me = context.me!;
+    // RBAC: a waiter sees only their own tips; cashier records tips; only
+    // the owner approves a payout.
+    final tips = [
+      for (final t in repo.tips)
+        if (me.role != StaffRole.waiter || t.waiterId == me.id) t,
+    ];
+    final mayRecord =
+        me.role == StaffRole.cashier || me.role == StaffRole.owner;
+    final mayPayOut = me.role == StaffRole.owner;
     final total = tips.fold(0, (s, t) => s + t.totalSantim);
     final cash = tips.fold(0, (s, t) => s + t.cashSantim);
     final max = tips.fold(1, (m, t) => t.totalSantim > m ? t.totalSantim : m);
@@ -175,30 +184,30 @@ class TipsScreen extends StatelessWidget {
                                 runSpacing: 8,
                                 spacing: 8,
                                 children: [
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        _addTip(context, t.waiterId),
-                                    icon: const Icon(Icons.add_rounded),
-                                    label: Text(context.t('addTip')),
-                                  ),
+                                  if (mayRecord)
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          _addTip(context, t.waiterId),
+                                      icon: const Icon(Icons.add_rounded),
+                                      label: Text(context.t('addTip')),
+                                    ),
 
-                                  t.paidOut
-                                      ? Pill(
-                                          context.t('paidOut'),
-                                          color: BulaColors.green,
-                                          icon: Icons.check_rounded,
-                                        )
-                                      : FilledButton.icon(
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor: BulaColors.green,
-                                          ),
-                                          onPressed: () =>
-                                              repo.payOutTip(t.waiterId),
-                                          icon: const Icon(
-                                            Icons.payments_rounded,
-                                          ),
-                                          label: Text(context.t('payOut')),
-                                        ),
+                                  if (t.paidOut)
+                                    Pill(
+                                      context.t('paidOut'),
+                                      color: BulaColors.green,
+                                      icon: Icons.check_rounded,
+                                    )
+                                  else if (mayPayOut)
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: BulaColors.green,
+                                      ),
+                                      onPressed: () =>
+                                          repo.payOutTip(t.waiterId),
+                                      icon: const Icon(Icons.payments_rounded),
+                                      label: Text(context.t('payOut')),
+                                    ),
                                 ],
                               ),
                             ),

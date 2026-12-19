@@ -1,14 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app/access.dart';
 import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
 import '../widgets/common.dart';
 
-/// Shared-tablet login: pick yourself, enter a 4-digit PIN, land on your
-/// role's screen.
+/// Shared-tablet login: pick yourself, enter your own 4-digit PIN, land on
+/// your role's screen (or the screen you were sent from, if allowed).
+/// No PIN is ever shown here (QA-003); wrong PINs are limited by the
+/// repository (5 tries, then locked for 30 s).
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.next});
+
+  /// Route to continue to after sign-in, if the role may open it.
+  final String? next;
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -17,27 +23,37 @@ class _LoginScreenState extends State<LoginScreen> {
   StaffMember? who;
   String pin = '';
   bool error = false;
+  String? message;
 
   void _digit(String d) {
     if (pin.length >= 4 || who == null) return;
     setState(() {
       pin += d;
       error = false;
+      message = null;
     });
     if (pin.length == 4) {
-      if (context.repo.checkPin(who!.id, pin)) {
+      final r = context.repo.checkPin(who!.id, pin);
+      if (r.ok) {
         context.scope.session.signIn(who!.id);
-        final route = switch (who!.role) {
-          StaffRole.waiter => '/waiter',
-          StaffRole.cashier => '/cashier',
-          StaffRole.kitchen => '/kitchen',
-          StaffRole.owner => '/owner',
-        };
-        Navigator.of(context).pushReplacementNamed(route);
+        final next = widget.next;
+        final route =
+            next != null &&
+                accessFor(Uri.parse(next).path, who) == RouteAccess.allowed
+            ? next
+            : homeFor(who!.role);
+        Navigator.of(context).pushNamedAndRemoveUntil(route, (_) => false);
       } else {
         setState(() {
           pin = '';
           error = true;
+          message = r.lockedFor != null
+              ? context
+                    .t('pinLocked')
+                    .replaceFirst('{s}', '${r.lockedFor!.inSeconds}')
+              : context
+                    .t('wrongPinLeft')
+                    .replaceFirst('{n}', '${r.attemptsLeft}');
         });
       }
     }
@@ -46,6 +62,19 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final staff = context.repo.staff;
+    final chips = [
+      for (final s in staff)
+        _StaffChip(
+          staff: s,
+          selected: who?.id == s.id,
+          onTap: () => setState(() {
+            who = s;
+            pin = '';
+            error = false;
+            message = null;
+          }),
+        ),
+    ];
     final picker = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -54,28 +83,26 @@ class _LoginScreenState extends State<LoginScreen> {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 18),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final s in staff)
-              _StaffChip(
-                staff: s,
-                selected: who?.id == s.id,
-                onTap: () => setState(() {
-                  who = s;
-                  pin = '';
-                  error = false;
-                }),
-              ),
-          ],
-        ),
+        // Phones: one scrolling row, so the PIN pad stays on screen.
+        if (context.medium)
+          Wrap(spacing: 12, runSpacing: 12, children: chips)
+        else
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final c in chips)
+                  Padding(padding: const EdgeInsets.only(right: 10), child: c),
+              ],
+            ),
+          ),
       ],
     );
     final pad = _PinPad(
       who: who,
       pin: pin,
       error: error,
+      message: message,
       onDigit: _digit,
       onDelete: () => setState(
         () => pin = pin.isEmpty ? '' : pin.substring(0, pin.length - 1),
@@ -171,12 +198,14 @@ class _PinPad extends StatelessWidget {
     required this.who,
     required this.pin,
     required this.error,
+    required this.message,
     required this.onDigit,
     required this.onDelete,
   });
   final StaffMember? who;
   final String pin;
   final bool error;
+  final String? message;
   final ValueChanged<String> onDigit;
   final VoidCallback onDelete;
 
@@ -219,9 +248,11 @@ class _PinPad extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           SizedBox(
-            height: 20,
+            height: 34,
             child: Text(
-              error ? context.t('wrongPin') : context.t('demoPin'),
+              message ?? context.t('pinHelp'),
+              textAlign: TextAlign.center,
+              maxLines: 2,
               style: TextStyle(
                 fontSize: 12,
                 color: error ? BulaColors.berbere : BulaColors.muted,
@@ -243,7 +274,7 @@ class _PinPad extends StatelessWidget {
                     padding: const EdgeInsets.all(6),
                     child: SizedBox(
                       width: 72,
-                      height: 60,
+                      height: 56,
                       child: k.isEmpty
                           ? null
                           : TextButton(

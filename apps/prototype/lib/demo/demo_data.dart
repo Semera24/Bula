@@ -6,8 +6,17 @@ import '../domain/models.dart';
 const demoRestaurantName = 'Selam Café & Restaurant';
 const demoArea = Bilingual('Bole, Addis Ababa', 'ቦሌ፣ አዲስ አበባ');
 
-/// Every demo account uses this PIN.
-const demoPin = '1234';
+/// Demo-only PINs, one per account (QA-003: no shared PIN). Shown only in
+/// the demo accounts list of a demo build. Production stores no PINs on the
+/// device: the hub keeps slow salted hashes (BULA-105).
+const demoPins = <String, String>{
+  's-abebe': '2580',
+  's-hirut': '1470',
+  's-dawit': '3690',
+  's-meron': '1593',
+  's-tigist': '7531',
+  's-selam': '8642',
+};
 
 const demoStaff = <StaffMember>[
   StaffMember(

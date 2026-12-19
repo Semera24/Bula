@@ -142,8 +142,32 @@ class DemoRestaurantStore extends ChangeNotifier
     return null;
   }
 
+  final Map<String, int> _pinFailures = {};
+  final Map<String, DateTime> _pinLockedUntil = {};
+  static const _maxPinFailures = 5;
+  static const _pinLock = Duration(seconds: 30);
+
   @override
-  bool checkPin(String staffId, String pin) => pin == demoPin;
+  PinResult checkPin(String staffId, String pin, {DateTime? now}) {
+    final t = now ?? DateTime.now();
+    final until = _pinLockedUntil[staffId];
+    if (until != null && t.isBefore(until)) {
+      return PinResult.locked(until.difference(t));
+    }
+    if (demoPins[staffId] == pin) {
+      _pinFailures.remove(staffId);
+      _pinLockedUntil.remove(staffId);
+      return const PinResult.ok();
+    }
+    final n = (_pinFailures[staffId] ?? 0) + 1;
+    if (n >= _maxPinFailures) {
+      _pinFailures.remove(staffId);
+      _pinLockedUntil[staffId] = t.add(_pinLock);
+      return PinResult.locked(_pinLock);
+    }
+    _pinFailures[staffId] = n;
+    return PinResult.wrong(_maxPinFailures - n);
+  }
 
   @override
   List<MenuCategory> get categories => demoCategories;

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/scope.dart';
+import 'admin_security_screens.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
 import '../widgets/common.dart';
@@ -27,6 +28,9 @@ class _AdminWebScreenState extends State<AdminWebScreen> {
     ('tablesNav', Icons.qr_code_2_rounded),
     ('staffNav', Icons.badge_rounded),
     ('paymentsNav', Icons.account_balance_rounded),
+    ('rolesNav', Icons.admin_panel_settings_rounded),
+    ('devicesNav', Icons.devices_rounded),
+    ('backupNav', Icons.backup_rounded),
     ('reports', Icons.bar_chart_rounded),
     ('settings', Icons.settings_rounded),
   ];
@@ -48,6 +52,9 @@ class _AdminWebScreenState extends State<AdminWebScreen> {
       2 => const _TablesAdmin(),
       3 => const _StaffAdmin(),
       4 => const _PaymentsAdmin(),
+      5 => const RolesAdmin(),
+      6 => const DevicesAdmin(),
+      7 => const BackupAdmin(),
       _ => _Soon(title: context.t(_nav[section].$1)),
     };
     return Scaffold(
@@ -137,34 +144,48 @@ class _Sidebar extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(22, 22, 22, 26),
             child: BulaWordmark(light: true),
           ),
-          for (var i = 0; i < items.length; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              child: Material(
-                color: i == selected
-                    ? Colors.white.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  leading: Icon(
-                    items[i].$2,
-                    color: i == selected ? BulaColors.gold : Colors.white60,
-                  ),
-                  title: Text(
-                    items[i].$1,
-                    style: TextStyle(
-                      color: i == selected ? Colors.white : Colors.white70,
-                      fontWeight: FontWeight.w600,
+          // Scrolls when the owner sections outgrow a short window.
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 2,
+                    ),
+                    child: Material(
+                      color: i == selected
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        leading: Icon(
+                          items[i].$2,
+                          color: i == selected
+                              ? BulaColors.gold
+                              : Colors.white60,
+                        ),
+                        title: Text(
+                          items[i].$1,
+                          style: TextStyle(
+                            color: i == selected
+                                ? Colors.white
+                                : Colors.white70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onTap: () => onSelect(i),
+                      ),
                     ),
                   ),
-                  onTap: () => onSelect(i),
-                ),
-              ),
+              ],
             ),
-          const Spacer(),
+          ),
           Padding(
             padding: const EdgeInsets.all(18),
             child: Row(
