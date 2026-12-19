@@ -1,3 +1,4 @@
+import 'domain.dart';
 import 'journal.dart';
 
 /// Durable storage under the hub (BULA-104).
@@ -50,6 +51,9 @@ Map<String, Object?> projectEntity(
   String eventType,
   Map<String, Object?> data,
 ) {
+  if (isDomainEvent(eventType)) {
+    return projectDomain(previous, eventType, data);
+  }
   if (eventType == 'order.status') {
     if (previous == null) {
       throw StateError('order.status for an order that does not exist');

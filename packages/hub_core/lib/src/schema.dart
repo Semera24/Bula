@@ -1,0 +1,478 @@
+/// The one definition of Bula's business tables. The hub's SQLite schema and
+/// the cloud's PostgreSQL schema are both generated from it, so a row the hub
+/// writes has the same table, columns, keys and checks in the cloud. See
+/// docs/DATABASE_AND_SYNC.md.
+library;
+
+/// Column kinds and how each dialect stores them.
+enum ColType {
+  /// UUID or other opaque id, text in both.
+  id,
+  text,
+
+  /// Whole number (SQLite INTEGER, PostgreSQL BIGINT).
+  int,
+
+  /// Money in integer santim, never negative.
+  santim,
+
+  /// Rate in basis points, 0..10000.
+  bp,
+
+  /// SQLite INTEGER 0/1, PostgreSQL BOOLEAN.
+  bool,
+
+  /// UTC instant. SQLite TEXT ISO-8601 ending in Z, PostgreSQL TIMESTAMPTZ.
+  ts,
+}
+
+class Col {
+  const Col(
+    this.name,
+    this.type, {
+    this.nullable = false,
+    this.oneOf,
+    this.min,
+    this.refTable,
+  });
+
+  final String name;
+  final ColType type;
+  final bool nullable;
+
+  /// Allowed text values (CHECK ... IN).
+  final List<String>? oneOf;
+
+  /// Lower bound for int columns (CHECK >= min).
+  final int? min;
+
+  /// Domain table this id refers to, within the same tenant.
+  final String? refTable;
+}
+
+class Index {
+  const Index(this.name, this.cols, {this.unique = false, this.where});
+  final String name;
+  final List<String> cols;
+  final bool unique;
+
+  /// Partial index condition, written in SQL both dialects accept.
+  final String? where;
+}
+
+class TableSpec {
+  const TableSpec(
+    this.name,
+    this.cols, {
+    this.indexes = const [],
+    this.checks = const [],
+  });
+
+  final String name;
+
+  /// Business columns. [commonCols] are added in front of them.
+  final List<Col> cols;
+  final List<Index> indexes;
+
+  /// Extra table CHECK expressions valid in both dialects.
+  final List<String> checks;
+
+  List<Col> get allCols => [...commonCols, ...cols, ...syncCols];
+}
+
+/// On every business row: tenant and branch scope plus the entity id.
+/// Primary key is (tenant_id, id); ids are UUIDs made by the device or hub.
+const commonCols = [
+  Col('tenant_id', ColType.id),
+  Col('branch_id', ColType.id),
+  Col('id', ColType.id),
+];
+
+/// On every business row: where it came from in the hub's event log, so
+/// sync can tell which copy is newer and the cloud can be rebuilt from events.
+const syncCols = [
+  Col('revision', ColType.int, min: 1),
+  Col('last_seq', ColType.int, min: 1),
+  Col('updated_at', ColType.ts),
+];
+
+const orderStatuses = ['submitted', 'ready', 'served', 'cancelled'];
+const issueReasons = ['outOfStock', 'wrongItem', 'returned', 'other'];
+const paymentMethods = ['cash', 'telebirr', 'cbe_birr', 'bank_transfer'];
+
+/// Business tables, in foreign-key order. Append columns or tables only
+/// through a new schema version (see [domainSchemaVersion]).
+const List<TableSpec> domainTables = [
+  TableSpec('menu_category', [
+    Col('name_en', ColType.text),
+    Col('name_am', ColType.text),
+    Col('sort', ColType.int),
+    Col('active', ColType.bool),
+  ]),
+  TableSpec(
+    'menu_item',
+    [
+      Col('category_id', ColType.id, refTable: 'menu_category'),
+      Col('name_en', ColType.text),
+      Col('name_am', ColType.text),
+      Col('price_santim', ColType.santim),
+      Col('available', ColType.bool),
+      Col('sort', ColType.int),
+    ],
+    indexes: [
+      Index('menu_item_category', ['tenant_id', 'category_id']),
+    ],
+  ),
+  TableSpec('dining_table', [
+    Col('label', ColType.text),
+    Col('area', ColType.text),
+    Col('seats', ColType.int, min: 1),
+    Col('active', ColType.bool),
+  ]),
+  TableSpec('tax_setting', [
+    Col('service_bp', ColType.bp),
+    Col('vat_bp', ColType.bp),
+    Col('prices_include_vat', ColType.bool),
+    Col('effective_from', ColType.ts),
+  ]),
+  TableSpec(
+    'visit',
+    [
+      Col('table_id', ColType.id, refTable: 'dining_table'),
+      // Short code printed on the guest QR for this visit only.
+      Col('code', ColType.text),
+      Col('status', ColType.text, oneOf: ['open', 'closed']),
+      Col('opened_by', ColType.id),
+      Col('opened_at', ColType.ts),
+      Col('closed_by', ColType.id, nullable: true),
+      Col('closed_at', ColType.ts, nullable: true),
+    ],
+    indexes: [
+      Index(
+        'visit_open_table',
+        ['tenant_id', 'branch_id', 'table_id'],
+        unique: true,
+        where: "status = 'open'",
+      ),
+      Index(
+        'visit_open_code',
+        ['tenant_id', 'branch_id', 'code'],
+        unique: true,
+        where: "status = 'open'",
+      ),
+    ],
+    checks: ["(status = 'open') = (closed_at IS NULL)"],
+  ),
+  TableSpec(
+    'customer_order',
+    [
+      Col('visit_id', ColType.id, refTable: 'visit'),
+      Col('number', ColType.int, min: 1),
+      Col('status', ColType.text, oneOf: orderStatuses),
+      Col('placed_by', ColType.id),
+      Col('placed_at', ColType.ts),
+      Col('tax_setting_id', ColType.id, refTable: 'tax_setting'),
+      // Snapshot of the tax setting when placed.
+      Col('service_bp', ColType.bp),
+      Col('vat_bp', ColType.bp),
+      Col('prices_include_vat', ColType.bool),
+      Col('subtotal_santim', ColType.santim),
+      Col('service_santim', ColType.santim),
+      Col('vat_santim', ColType.santim),
+      Col('total_santim', ColType.santim),
+      Col('served_by', ColType.id, nullable: true),
+      Col('served_at', ColType.ts, nullable: true),
+    ],
+    indexes: [
+      Index('customer_order_visit', ['tenant_id', 'visit_id']),
+      Index('customer_order_number', [
+        'tenant_id',
+        'branch_id',
+        'number',
+      ], unique: true),
+    ],
+  ),
+  TableSpec(
+    'order_line',
+    [
+      Col('order_id', ColType.id, refTable: 'customer_order'),
+      Col('line_no', ColType.int, min: 1),
+      Col('item_id', ColType.id, refTable: 'menu_item'),
+      // Name and price as ordered, so menu edits never rewrite a bill.
+      Col('name_en', ColType.text),
+      Col('name_am', ColType.text),
+      Col('unit_price_santim', ColType.santim),
+      Col('qty', ColType.int, min: 1),
+      Col('ready_qty', ColType.int, min: 0),
+      Col('issue', ColType.text, nullable: true, oneOf: issueReasons),
+      Col('note', ColType.text),
+    ],
+    indexes: [
+      Index('order_line_order', [
+        'tenant_id',
+        'order_id',
+        'line_no',
+      ], unique: true),
+    ],
+    checks: ['ready_qty <= qty'],
+  ),
+  TableSpec(
+    'payment',
+    [
+      Col('visit_id', ColType.id, refTable: 'visit'),
+      Col('method', ColType.text, oneOf: paymentMethods),
+      Col('amount_santim', ColType.santim),
+      Col('tip_santim', ColType.santim),
+      // Provider transaction reference; null for cash.
+      Col('reference', ColType.text, nullable: true),
+      Col('status', ColType.text, oneOf: ['recorded', 'voided']),
+      Col('received_by', ColType.id),
+      Col('received_at', ColType.ts),
+      Col('voided_by', ColType.id, nullable: true),
+      Col('voided_at', ColType.ts, nullable: true),
+      Col('void_reason', ColType.text, nullable: true),
+    ],
+    indexes: [
+      Index('payment_visit', ['tenant_id', 'visit_id']),
+      Index(
+        'payment_reference',
+        ['tenant_id', 'method', 'reference'],
+        unique: true,
+        where: "reference IS NOT NULL AND status = 'recorded'",
+      ),
+    ],
+    checks: [
+      'amount_santim > 0',
+      "(method = 'cash') = (reference IS NULL)",
+      "(status = 'voided') = (voided_at IS NOT NULL)",
+    ],
+  ),
+];
+
+/// Version of [domainTables]. The hub stores it as part of
+/// `PRAGMA user_version`; the cloud in `schema_version`.
+const domainSchemaVersion = 1;
+
+TableSpec tableSpec(String name) =>
+    domainTables.firstWhere((t) => t.name == name);
+
+enum Dialect { sqlite, postgres }
+
+String _sqlType(ColType t, Dialect d) => switch ((t, d)) {
+  (ColType.id || ColType.text, _) => 'TEXT',
+  (ColType.int || ColType.santim, Dialect.sqlite) => 'INTEGER',
+  (ColType.int || ColType.santim, Dialect.postgres) => 'BIGINT',
+  (ColType.bp, _) => 'INTEGER',
+  (ColType.bool, Dialect.sqlite) => 'INTEGER',
+  (ColType.bool, Dialect.postgres) => 'BOOLEAN',
+  (ColType.ts, Dialect.sqlite) => 'TEXT',
+  (ColType.ts, Dialect.postgres) => 'TIMESTAMPTZ',
+};
+
+String _colDdl(Col c, Dialect d) {
+  final checks = <String>[
+    if (c.type == ColType.santim) '${c.name} >= 0',
+    if (c.type == ColType.bp) '${c.name} BETWEEN 0 AND 10000',
+    if (c.type == ColType.bool && d == Dialect.sqlite) '${c.name} IN (0, 1)',
+    // ISO-8601 UTC with a Z, as Dart's toIso8601String() writes it.
+    if (c.type == ColType.ts && d == Dialect.sqlite)
+      "${c.name} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z'",
+    if (c.min != null) '${c.name} >= ${c.min}',
+    if (c.oneOf != null)
+      '${c.name} IN (${c.oneOf!.map((v) => "'$v'").join(', ')})',
+    if (c.type == ColType.id) "${c.name} <> ''",
+  ];
+  final b = StringBuffer('${c.name} ${_sqlType(c.type, d)}');
+  if (!c.nullable) b.write(' NOT NULL');
+  for (final ck in checks) {
+    b.write(' CHECK ($ck)');
+  }
+  return b.toString();
+}
+
+/// CREATE TABLE and CREATE INDEX statements for [t].
+List<String> tableDdl(TableSpec t, Dialect d) {
+  final parts = [
+    for (final c in t.allCols) _colDdl(c, d),
+    'PRIMARY KEY (tenant_id, id)',
+    for (final c in t.allCols)
+      if (c.refTable != null)
+        'FOREIGN KEY (tenant_id, ${c.name}) '
+            'REFERENCES ${c.refTable} (tenant_id, id)',
+    for (final ck in t.checks) 'CHECK ($ck)',
+  ];
+  final strict = d == Dialect.sqlite ? ' STRICT' : '';
+  return [
+    'CREATE TABLE ${t.name} (\n  ${parts.join(',\n  ')}\n)$strict',
+    for (final i in t.indexes)
+      'CREATE ${i.unique ? 'UNIQUE ' : ''}INDEX ${i.name} '
+          'ON ${t.name} (${i.cols.join(', ')})'
+          '${i.where == null ? '' : ' WHERE ${i.where}'}',
+    // Sync: "what changed after seq N" for each table.
+    'CREATE INDEX ${t.name}_sync ON ${t.name} (tenant_id, branch_id, last_seq)',
+  ];
+}
+
+/// All business-table statements for [d], in foreign-key order.
+List<String> domainDdl(Dialect d) => [
+  for (final t in domainTables) ...tableDdl(t, d),
+];
+
+/// The full cloud (PostgreSQL) schema: tenants, branches, the event log
+/// received from hubs, then the same business tables as the hub, with
+/// row-level security so one tenant's session never reads another's rows.
+String postgresSchema() {
+  final b = StringBuffer()
+    ..writeln('-- GENERATED by packages/hub_core/tool/gen_schema.dart')
+    ..writeln('-- from lib/src/schema.dart. Do not edit by hand.')
+    ..writeln('-- Bula cloud schema, domain schema v$domainSchemaVersion.')
+    ..writeln('-- PostgreSQL 15 or newer.')
+    ..writeln()
+    ..writeln('BEGIN;')
+    ..writeln()
+    ..writeln(
+      'CREATE TABLE schema_version (\n'
+      '  id INTEGER PRIMARY KEY CHECK (id = 1),\n'
+      '  domain_version INTEGER NOT NULL,\n'
+      '  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()\n'
+      ');',
+    )
+    ..writeln(
+      'INSERT INTO schema_version (id, domain_version) '
+      'VALUES (1, $domainSchemaVersion);',
+    )
+    ..writeln()
+    ..writeln(
+      'CREATE TABLE tenant (\n'
+      "  id TEXT PRIMARY KEY CHECK (id <> ''),\n"
+      '  name TEXT NOT NULL,\n'
+      "  status TEXT NOT NULL CHECK (status IN ('trial', 'active', "
+      "'suspended', 'closed')),\n"
+      '  created_at TIMESTAMPTZ NOT NULL DEFAULT now()\n'
+      ');',
+    )
+    ..writeln(
+      'CREATE TABLE branch (\n'
+      '  tenant_id TEXT NOT NULL REFERENCES tenant (id),\n'
+      "  id TEXT NOT NULL CHECK (id <> ''),\n"
+      '  name TEXT NOT NULL,\n'
+      '  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n'
+      '  PRIMARY KEY (tenant_id, id)\n'
+      ');',
+    )
+    ..writeln();
+  for (final s in cloudSyncDdl(Dialect.postgres)) {
+    b.writeln('$s;');
+  }
+  for (final t in const ['branch_hub', 'sync_event', 'sync_entity']) {
+    b.writeln(
+      'ALTER TABLE $t ADD FOREIGN KEY (tenant_id, branch_id) '
+      'REFERENCES branch (tenant_id, id);',
+    );
+  }
+  b.writeln();
+  for (final t in domainTables) {
+    for (final s in tableDdl(t, Dialect.postgres)) {
+      b.writeln('$s;');
+    }
+    b.writeln(
+      'ALTER TABLE ${t.name} ADD FOREIGN KEY (tenant_id, branch_id) '
+      'REFERENCES branch (tenant_id, id);',
+    );
+    b.writeln();
+  }
+  final scoped = [
+    'branch',
+    'branch_hub',
+    'sync_event',
+    'sync_entity',
+    for (final t in domainTables) t.name,
+  ];
+  b
+    ..writeln(
+      '-- Tenant isolation. The API sets bula.tenant_id per transaction',
+    )
+    ..writeln("-- (SET LOCAL bula.tenant_id = '...') and connects as a role")
+    ..writeln('-- that does not own these tables, so the policies apply.');
+  for (final t in scoped) {
+    b
+      ..writeln('ALTER TABLE $t ENABLE ROW LEVEL SECURITY;')
+      ..writeln('ALTER TABLE $t FORCE ROW LEVEL SECURITY;')
+      ..writeln(
+        'CREATE POLICY ${t}_tenant ON $t '
+        "USING (tenant_id = current_setting('bula.tenant_id', true)) "
+        "WITH CHECK (tenant_id = current_setting('bula.tenant_id', true));",
+      );
+  }
+  b
+    ..writeln()
+    ..writeln('COMMIT;');
+  return b.toString();
+}
+
+/// The hub's business tables as a reviewable SQL file (the statements the
+/// SQLite migration runs).
+String sqliteDomainSchema() {
+  final b = StringBuffer()
+    ..writeln('-- GENERATED by packages/hub_core/tool/gen_schema.dart')
+    ..writeln('-- from lib/src/schema.dart. Do not edit by hand.')
+    ..writeln(
+      '-- Bula hub (SQLite) business tables, domain schema '
+      'v$domainSchemaVersion.',
+    )
+    ..writeln();
+  for (final s in domainDdl(Dialect.sqlite)) {
+    b
+      ..writeln('$s;')
+      ..writeln();
+  }
+  return b.toString();
+}
+
+/// Generated files, by path relative to packages/hub_core.
+Map<String, String> generatedSchemaFiles() => {
+  '../../db/sqlite/hub_v2_domain.sql': sqliteDomainSchema(),
+  '../../db/postgres/0001_bula_cloud.sql': postgresSchema(),
+};
+
+/// SQL for the cloud-only sync tables (branch_hub, sync_event, sync_entity)
+/// in [d]. The business tables come from [domainDdl].
+List<String> cloudSyncDdl(Dialect d) {
+  final big = d == Dialect.postgres ? 'BIGINT' : 'INTEGER';
+  final json = d == Dialect.postgres ? 'JSONB' : 'TEXT';
+  final ts = d == Dialect.postgres ? 'TIMESTAMPTZ' : 'TEXT';
+  return [
+    'CREATE TABLE branch_hub (\n'
+        '  tenant_id TEXT NOT NULL,\n'
+        '  branch_id TEXT NOT NULL,\n'
+        '  hub_id TEXT NOT NULL,\n'
+        '  writer_generation $big NOT NULL CHECK (writer_generation >= 1),\n'
+        '  received_seq $big NOT NULL DEFAULT 0 CHECK (received_seq >= 0),\n'
+        '  PRIMARY KEY (tenant_id, branch_id)\n'
+        ')',
+    'CREATE TABLE sync_event (\n'
+        '  tenant_id TEXT NOT NULL,\n'
+        '  branch_id TEXT NOT NULL,\n'
+        '  seq $big NOT NULL CHECK (seq >= 1),\n'
+        '  hub_id TEXT NOT NULL,\n'
+        '  writer_generation $big NOT NULL,\n'
+        '  type TEXT NOT NULL,\n'
+        '  entity_id TEXT NOT NULL,\n'
+        '  revision $big NOT NULL CHECK (revision >= 1),\n'
+        '  data $json NOT NULL,\n'
+        '  committed_at $ts NOT NULL,\n'
+        '  PRIMARY KEY (tenant_id, branch_id, seq),\n'
+        '  UNIQUE (tenant_id, entity_id, revision)\n'
+        ')',
+    '-- Latest state of every entity, to project the next event onto.\n'
+        'CREATE TABLE sync_entity (\n'
+        '  tenant_id TEXT NOT NULL,\n'
+        '  branch_id TEXT NOT NULL,\n'
+        '  id TEXT NOT NULL,\n'
+        '  revision $big NOT NULL CHECK (revision >= 1),\n'
+        '  state $json NOT NULL,\n'
+        '  last_seq $big NOT NULL,\n'
+        '  PRIMARY KEY (tenant_id, id)\n'
+        ')',
+  ];
+}

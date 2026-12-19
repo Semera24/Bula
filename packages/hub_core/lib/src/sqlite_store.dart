@@ -4,19 +4,29 @@ import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import 'domain.dart';
+import 'hub.dart';
+import 'schema.dart';
 import 'store.dart';
 
 /// One schema step: SQL statements run in one transaction.
 typedef Migration = List<String>;
 
 /// Schema history. Index i moves the database from version i to i + 1
-/// (`PRAGMA user_version`). Append only: never edit a released step.
-const List<Migration> hubMigrations = [
+/// (`PRAGMA user_version`). Append only: never edit a released step. Steps
+/// built from [domainTables] are pinned by the golden files under `db/`
+/// (test/schema_test.dart), so a schema edit cannot silently change one.
+final List<Migration> hubMigrations = [
+  _v1,
+  // v2: business tables, the same ones the cloud has (schema.dart).
+  domainDdl(Dialect.sqlite),
+];
+
+const Migration _v1 = [
   // v1 (BULA-104): hub identity, genesis devices/actors, append-only events
   // (also the cloud outbox via synced_at), idempotency store, entity
   // projection, audit, boots. Money stays integer santim inside event data.
-  [
-    '''CREATE TABLE hub_meta (
+  '''CREATE TABLE hub_meta (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       hub_id TEXT NOT NULL,
       tenant_id TEXT NOT NULL,
@@ -24,19 +34,19 @@ const List<Migration> hubMigrations = [
       writer_generation INTEGER NOT NULL,
       created_at TEXT NOT NULL
     ) STRICT''',
-    '''CREATE TABLE genesis_device (
+  '''CREATE TABLE genesis_device (
       pos INTEGER PRIMARY KEY,
       json TEXT NOT NULL
     ) STRICT''',
-    '''CREATE TABLE genesis_actor (
+  '''CREATE TABLE genesis_actor (
       pos INTEGER PRIMARY KEY,
       json TEXT NOT NULL
     ) STRICT''',
-    '''CREATE TABLE boot (
+  '''CREATE TABLE boot (
       id INTEGER PRIMARY KEY,
       at TEXT NOT NULL
     ) STRICT''',
-    '''CREATE TABLE event (
+  '''CREATE TABLE event (
       seq INTEGER PRIMARY KEY,
       writer_generation INTEGER NOT NULL,
       type TEXT NOT NULL,
@@ -47,19 +57,19 @@ const List<Migration> hubMigrations = [
       synced_at TEXT,
       UNIQUE (entity_id, revision)
     ) STRICT''',
-    '''CREATE TABLE command (
+  '''CREATE TABLE command (
       command_id TEXT PRIMARY KEY,
       binding TEXT NOT NULL,
       result TEXT NOT NULL,
       seq INTEGER NOT NULL UNIQUE REFERENCES event (seq)
     ) STRICT''',
-    '''CREATE TABLE entity (
+  '''CREATE TABLE entity (
       id TEXT PRIMARY KEY,
       revision INTEGER NOT NULL,
       state TEXT NOT NULL,
       last_seq INTEGER NOT NULL REFERENCES event (seq)
     ) STRICT''',
-    '''CREATE TABLE audit (
+  '''CREATE TABLE audit (
       id INTEGER PRIMARY KEY,
       at TEXT NOT NULL,
       actor_id TEXT NOT NULL,
@@ -69,8 +79,7 @@ const List<Migration> hubMigrations = [
       outcome TEXT NOT NULL,
       reason TEXT NOT NULL
     ) STRICT''',
-    'CREATE INDEX event_unsynced ON event (seq) WHERE synced_at IS NULL',
-  ],
+  'CREATE INDEX event_unsynced ON event (seq) WHERE synced_at IS NULL',
 ];
 
 /// The hub's SQLite database (SQLite3MultipleCiphers, see pubspec hooks).
@@ -98,7 +107,7 @@ class SqliteHubStore implements HubStore {
   static SqliteHubStore open(
     String path, {
     Uint8List? key,
-    List<Migration> migrations = hubMigrations,
+    List<Migration>? migrations,
   }) {
     File(path).parent.createSync(recursive: true);
     final db = sqlite3.open(path);
@@ -127,7 +136,7 @@ class SqliteHubStore implements HubStore {
         ..execute('PRAGMA journal_mode = WAL')
         ..execute('PRAGMA synchronous = FULL')
         ..execute('PRAGMA foreign_keys = ON');
-      _migrate(db, migrations);
+      _migrate(db, migrations ?? hubMigrations);
       return SqliteHubStore._(path, db);
     } catch (_) {
       db.close();
@@ -258,10 +267,68 @@ class SqliteHubStore implements HubStore {
             'last_seq = excluded.last_seq',
             [entityId, ev['revision'], jsonEncode(state), seq],
           );
+          if (isDomainEvent(type)) {
+            for (final row in domainRows(type, entityId, state)) {
+              _upsertRow(
+                row,
+                ev['revision']! as int,
+                seq,
+                ev['committed_at']! as String,
+              );
+            }
+          }
         });
       default:
         throw ArgumentError('unknown record kind ${r['k']}');
     }
+  }
+
+  (String, String)? _scope;
+
+  /// Tenant and branch of this hub (from genesis).
+  (String, String) get _tenantBranch => _scope ??= () {
+    final m = _db.select('SELECT tenant_id, branch_id FROM hub_meta').first;
+    return (m['tenant_id'] as String, m['branch_id'] as String);
+  }();
+
+  /// The full row as stored, with bools as 0/1.
+  Map<String, Object?> _fullRow(
+    DomainRow row,
+    int revision,
+    int seq,
+    String at,
+  ) {
+    final (tenant, branch) = _tenantBranch;
+    return {
+      for (final e in storedRow(
+        row,
+        tenantId: tenant,
+        branchId: branch,
+        revision: revision,
+        seq: seq,
+        at: at,
+      ).entries)
+        e.key: switch (e.value) {
+          true => 1,
+          false => 0,
+          final v => v,
+        },
+    };
+  }
+
+  void _upsertRow(DomainRow row, int revision, int seq, String at) {
+    final full = _fullRow(row, revision, seq, at);
+    final cols = full.keys.toList();
+    final updates = [
+      for (final c in cols)
+        if (c != 'tenant_id' && c != 'id') '$c = excluded.$c',
+    ];
+    _db.execute(
+      'INSERT INTO ${row.table} (${cols.join(', ')}) '
+      'VALUES (${List.filled(cols.length, '?').join(', ')}) '
+      'ON CONFLICT (tenant_id, id) DO UPDATE SET ${updates.join(', ')}',
+      full.values.toList(),
+    );
   }
 
   static Map<String, Object?> _map(String json) =>
@@ -296,6 +363,7 @@ class SqliteHubStore implements HubStore {
     ];
     // Replay events in seq order and rebuild the projection to compare.
     final rebuilt = <String, (int, Map<String, Object?>)>{};
+    _lastDomain.clear();
     var expectSeq = 1;
     for (final r in _db.select(
       'SELECT e.*, c.command_id, c.binding, c.result FROM event e '
@@ -310,6 +378,9 @@ class SqliteHubStore implements HubStore {
       final type = r['type'] as String;
       final entityId = r['entity_id'] as String;
       final revision = r['revision'] as int;
+      if (isDomainEvent(type)) {
+        _lastDomain[entityId] = (type, seq, r['committed_at'] as String);
+      }
       rebuilt[entityId] = (
         revision,
         projectEntity(rebuilt[entityId]?.$2, type, data),
@@ -347,6 +418,7 @@ class SqliteHubStore implements HubStore {
         throw StoreException('entity projection does not match events: $key');
       }
     }
+    _verifyDomainRows(rebuilt);
     for (final r in _db.select('SELECT * FROM audit ORDER BY id')) {
       out.add({
         'k': 'audit',
@@ -364,6 +436,44 @@ class SqliteHubStore implements HubStore {
     return out;
   }
 
+  /// Per business entity: its last event's type, seq and time (for the
+  /// row check on open).
+  final Map<String, (String, int, String)> _lastDomain = {};
+
+  /// Every business table must hold exactly the rows the events give.
+  void _verifyDomainRows(Map<String, (int, Map<String, Object?>)> rebuilt) {
+    final expected = <String, Map<String, Map<String, Object?>>>{
+      for (final t in domainTables) t.name: {},
+    };
+    for (final MapEntry(key: id, value: (type, seq, at))
+        in _lastDomain.entries) {
+      final (revision, state) = rebuilt[id]!;
+      for (final row in domainRows(type, id, state)) {
+        expected[row.table]![row.id] = _fullRow(row, revision, seq, at);
+      }
+    }
+    for (final t in domainTables) {
+      final want = expected[t.name]!;
+      final got = _db.select('SELECT * FROM ${t.name}');
+      if (got.length != want.length) {
+        throw StoreException('${t.name} rows do not match events');
+      }
+      for (final r in got) {
+        final w = want[r['id']];
+        if (w == null) {
+          throw StoreException('${t.name} has a row no event made');
+        }
+        for (final MapEntry(:key, :value) in w.entries) {
+          if (r[key] != value) {
+            throw StoreException(
+              '${t.name}.$key does not match events for ${r['id']}',
+            );
+          }
+        }
+      }
+    }
+  }
+
   /// Events not yet acknowledged by the cloud (outbox), oldest first.
   List<int> unsyncedSeqs({int limit = 500}) => [
     for (final r in _db.select(
@@ -371,6 +481,24 @@ class SqliteHubStore implements HubStore {
       [limit],
     ))
       r['seq'] as int,
+  ];
+
+  /// The outbox events themselves (as the hub committed them), oldest first,
+  /// for upload to the cloud (sync.dart).
+  List<HubEvent> unsyncedEvents({int limit = 500}) => [
+    for (final r in _db.select(
+      'SELECT * FROM event WHERE synced_at IS NULL ORDER BY seq LIMIT ?',
+      [limit],
+    ))
+      HubEvent(
+        writerGeneration: r['writer_generation'] as int,
+        seq: r['seq'] as int,
+        type: r['type'] as String,
+        entityId: r['entity_id'] as String,
+        revision: r['revision'] as int,
+        data: _map(r['data'] as String),
+        committedAt: r['committed_at'] as String,
+      ),
   ];
 
   /// Marks events up to and including [seq] as accepted by the cloud.

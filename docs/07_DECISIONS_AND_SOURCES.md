@@ -83,5 +83,11 @@ Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository i
 - D-24 The kitchen marks food ready (also per portion); only the waiter (or owner/manager) confirms served. Returns need refund/void approval.
 - D-25 (2026-12-19, owner said "go ahead … let have the sqlite") Hub storage: `package:sqlite3` 3.9.3 with the bundled SQLite3MultipleCiphers build (encrypted, MIT, no OpenSSL), plain SQL with versioned migrations instead of Drift for now. Rationale and tests: `docs/BULA-104_STORAGE.md`.
 
+- D-26 (2026-12-19, owner: "it should be the same with the web app for sync … I will use Zergaw cloud server … a nice RDBMS") One schema for hub and cloud, generated from `packages/hub_core/lib/src/schema.dart`: SQLite on the hub, PostgreSQL on a Zergaw **Cloud Server** (VPS) for the cloud (D-04's PostgreSQL stands; Zergaw shared hosting does not fit). Events are the sync unit; the cloud projects them with the same Dart rules. Details: `docs/DATABASE_AND_SYNC.md`.
+- D-27 (proposed, owner to decide) Cloud API in Dart instead of PHP/Laravel (D-04), so the cloud runs the hub's own command, money and projection code instead of a second copy in PHP. Web apps in Flutter web. Until decided, everything built is language-neutral SQL plus Dart rules.
+
 ## Sources added (BULA-104)
 - sqlite3 package docs and hook options (README, doc/hook.md) from https://pub.dev/packages/sqlite3 version 3.9.3; release binaries and sizes from https://github.com/simolus3/sqlite3.dart/releases/tag/sqlite3-3.9.3, fetched 19 Dec 2026.
+
+## Sources added (D-26)
+- Zergaw Cloud Server and shared hosting pages, fetched 19 Dec 2026: https://zergaw.com/cloud-server/ , https://zergaw.com/shared-hosting-platform/ , https://zergaw.com/ , https://shop.zergaw.com/?p=143 . No PostgreSQL-specific or managed database product was listed.

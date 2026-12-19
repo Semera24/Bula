@@ -265,14 +265,14 @@ void main() {
           throwsA(isA<SqliteException>()),
         );
         raw((db) {
-          expect(db.userVersion, 1);
+          expect(db.userVersion, hubMigrations.length);
           final cols = [
             for (final r in db.select('PRAGMA table_info(event)')) r['name'],
           ];
           expect(cols, isNot(contains('half')), reason: 'step rolled back');
         });
         final s = SqliteHubStore.open(dbPath, migrations: v2);
-        expect(s.schemaVersion, 2);
+        expect(s.schemaVersion, hubMigrations.length + 1);
         expect(s.load().where((r) => r['k'] == 'cmd'), hasLength(1));
         s.close();
       },

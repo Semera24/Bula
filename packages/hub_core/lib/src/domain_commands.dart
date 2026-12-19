@@ -1,0 +1,537 @@
+/// Business commands: menu, tables, tax settings, visits, orders and
+/// payments. Each one is checked here and becomes one event (domain.dart
+/// turns events into rows). The hub runs these; the hub's permission,
+/// idempotency and revision checks run first (hub.dart).
+library;
+
+import 'authz.dart';
+import 'command.dart';
+import 'money.dart';
+import 'schema.dart';
+
+/// Result of deciding a command: event type and data, or an error result.
+typedef Decision = (String?, Map<String, Object?>?, CommandResult?);
+
+/// What a decision may read: current entity states and which ids each
+/// business table has.
+class DomainView {
+  const DomainView({required this.stateOf, required this.idsOf});
+  final Map<String, Object?>? Function(String id) stateOf;
+  final Iterable<String> Function(String table) idsOf;
+}
+
+/// Command types handled here, with the permission each needs.
+const Map<String, Perm> domainCommandPerms = {
+  'menu_category.set': Perm.editMenuPrices,
+  'menu_item.set': Perm.editMenuPrices,
+  // Floor plan is set up by whoever may edit the menu (owner, manager).
+  'dining_table.set': Perm.editMenuPrices,
+  'tax_setting.set': Perm.paymentAccountSettings,
+  'visit.open': Perm.createOrder,
+  'visit.close': Perm.takePayment,
+  'order.place': Perm.createOrder,
+  'order.mark_ready': Perm.kitchenPrep,
+  'order.report_issue': Perm.kitchenPrep,
+  'order.serve': Perm.confirmServed,
+  'payment.record': Perm.takePayment,
+  'payment.void': Perm.approveRefundVoid,
+};
+
+/// Actor who owns the resource, for "own only" grants: a new order is the
+/// sender's; serving an order is checked against who placed it.
+String? domainResourceOwner(
+  String type,
+  String senderActorId,
+  Map<String, Object?>? entity,
+) => switch (type) {
+  'visit.open' || 'order.place' => senderActorId,
+  'order.serve' => entity?['placed_by'] as String?,
+  _ => null,
+};
+
+/// Upper bounds that catch typing and unit mistakes (birr typed as santim).
+const maxPriceSantim = 10000000; // 100,000 birr per item
+const maxPaymentSantim = 100000000; // 1,000,000 birr per payment
+const maxQty = 99;
+const maxLines = 100;
+
+CommandResult _invalid(String m) =>
+    CommandResult(status: CommandStatus.invalid, message: m);
+CommandResult _conflict(String m) =>
+    CommandResult(status: CommandStatus.conflictState, message: m);
+
+Decision _err(CommandResult r) => (null, null, r);
+
+String? _text(Object? v, {int max = 80, bool allowEmpty = false}) {
+  if (v is! String) return null;
+  final t = v.trim();
+  if ((!allowEmpty && t.isEmpty) || t.length > max) return null;
+  return t;
+}
+
+int? _int(Object? v, int min, int max) =>
+    v is int && v >= min && v <= max ? v : null;
+
+/// Strict UTC ISO-8601 as Dart writes it, e.g. 2026-12-19T10:00:00.000Z.
+String? _utc(Object? v) {
+  if (v is! String || !v.endsWith('Z')) return null;
+  final d = DateTime.tryParse(v);
+  return d?.toUtc().toIso8601String();
+}
+
+/// Decides [cmd] against [current] (the entity's state, null when new).
+/// [now] is the commit time; [newCode] makes a guest visit code.
+Decision decideDomain(
+  CommandEnvelope cmd,
+  Map<String, Object?>? current,
+  DomainView view,
+  String now,
+  String Function() newCode,
+) {
+  final p = cmd.payload;
+  final actor = cmd.actorUserId;
+  switch (cmd.type) {
+    case 'menu_category.set':
+      final en = _text(p['name_en']);
+      final am = _text(p['name_am']);
+      final sort = _int(p['sort'], 0, 100000);
+      if (en == null || am == null || sort == null || p['active'] is! bool) {
+        return _err(_invalid('name_en, name_am, sort and active required'));
+      }
+      return (
+        'menu_category.set',
+        {'name_en': en, 'name_am': am, 'sort': sort, 'active': p['active']},
+        null,
+      );
+
+    case 'menu_item.set':
+      final cat = p['category_id'];
+      if (cat is! String || !_isA(view, 'menu_category', cat)) {
+        return _err(_invalid('unknown category'));
+      }
+      final en = _text(p['name_en']);
+      final am = _text(p['name_am']);
+      final price = _int(p['price_santim'], 0, maxPriceSantim);
+      final sort = _int(p['sort'], 0, 100000);
+      if (en == null ||
+          am == null ||
+          price == null ||
+          sort == null ||
+          p['available'] is! bool) {
+        return _err(
+          _invalid(
+            'name_en, name_am, price_santim (0..$maxPriceSantim), sort and '
+            'available required',
+          ),
+        );
+      }
+      return (
+        'menu_item.set',
+        {
+          'category_id': cat,
+          'name_en': en,
+          'name_am': am,
+          'price_santim': price,
+          'available': p['available'],
+          'sort': sort,
+        },
+        null,
+      );
+
+    case 'dining_table.set':
+      final label = _text(p['label'], max: 20);
+      final area = _text(p['area'], max: 40, allowEmpty: true);
+      final seats = _int(p['seats'], 1, 50);
+      if (label == null || area == null || seats == null) {
+        return _err(_invalid('label, area and seats (1..50) required'));
+      }
+      if (p['active'] is! bool) return _err(_invalid('active required'));
+      if (p['active'] == false && _openVisitAt(view, cmd.entityId) != null) {
+        return _err(_conflict('table has an open visit'));
+      }
+      return (
+        'dining_table.set',
+        {'label': label, 'area': area, 'seats': seats, 'active': p['active']},
+        null,
+      );
+
+    case 'tax_setting.set':
+      // Versioned: a change is a new setting with its own id, so orders that
+      // point at an old one keep meaning what they meant.
+      if (current != null) {
+        return _err(_conflict('tax settings are never edited; add a new one'));
+      }
+      final service = _int(p['service_bp'], 0, 10000);
+      final vat = _int(p['vat_bp'], 0, 10000);
+      final from = _utc(p['effective_from']);
+      if (service == null ||
+          vat == null ||
+          from == null ||
+          p['prices_include_vat'] is! bool) {
+        return _err(
+          _invalid(
+            'service_bp, vat_bp (0..10000), prices_include_vat and '
+            'effective_from (UTC) required',
+          ),
+        );
+      }
+      return (
+        'tax_setting.set',
+        {
+          'service_bp': service,
+          'vat_bp': vat,
+          'prices_include_vat': p['prices_include_vat'],
+          'effective_from': from,
+        },
+        null,
+      );
+
+    case 'visit.open':
+      if (current != null) return _err(_invalid('visit exists'));
+      final table = p['table_id'];
+      if (table is! String || !_isA(view, 'dining_table', table)) {
+        return _err(_invalid('unknown table'));
+      }
+      if (view.stateOf(table)!['active'] != true) {
+        return _err(_conflict('table is not in use'));
+      }
+      if (_openVisitAt(view, table) != null) {
+        return _err(_conflict('table already has an open visit'));
+      }
+      final open = {
+        for (final id in view.idsOf('visit'))
+          if (view.stateOf(id)!['status'] == 'open') view.stateOf(id)!['code'],
+      };
+      var code = newCode();
+      for (var i = 0; open.contains(code) && i < 20; i++) {
+        code = newCode();
+      }
+      if (open.contains(code)) return _err(_conflict('no free visit code'));
+      return (
+        'visit.opened',
+        {
+          'table_id': table,
+          'code': code,
+          'status': 'open',
+          'opened_by': actor,
+          'opened_at': now,
+          'closed_by': null,
+          'closed_at': null,
+        },
+        null,
+      );
+
+    case 'visit.close':
+      if (current == null || !_isA(view, 'visit', cmd.entityId)) {
+        return _err(_invalid('no such visit'));
+      }
+      if (current['status'] != 'open') {
+        return _err(_conflict('visit is not open'));
+      }
+      final orders = _ordersOf(view, cmd.entityId);
+      if (orders.any((o) => o['status'] != 'served')) {
+        return _err(_conflict('orders not served yet'));
+      }
+      final (due, paid) = visitBalance(view, cmd.entityId);
+      if (due != paid) {
+        return _err(_conflict('bill not settled: due $due, paid $paid'));
+      }
+      return (
+        'visit.closed',
+        {'status': 'closed', 'closed_by': actor, 'closed_at': now},
+        null,
+      );
+
+    case 'order.place':
+      if (current != null) return _err(_invalid('order exists'));
+      final visitId = p['visit_id'];
+      if (visitId is! String || !_isA(view, 'visit', visitId)) {
+        return _err(_invalid('unknown visit'));
+      }
+      if (view.stateOf(visitId)!['status'] != 'open') {
+        return _err(_conflict('visit is not open'));
+      }
+      final rawLines = p['lines'];
+      if (rawLines is! List || rawLines.isEmpty || rawLines.length > maxLines) {
+        return _err(_invalid('1..$maxLines lines required'));
+      }
+      final taxId = currentTaxSetting(view, now);
+      if (taxId == null) return _err(_conflict('no tax settings in force'));
+      final tax = view.stateOf(taxId)!;
+      final lines = <Map<String, Object?>>[];
+      var subtotal = 0;
+      for (final l in rawLines) {
+        if (l is! Map) return _err(_invalid('line must be an object'));
+        final itemId = l['item_id'];
+        final qty = _int(l['qty'], 1, maxQty);
+        final note = _text(l['note'] ?? '', max: 140, allowEmpty: true);
+        if (itemId is! String || !_isA(view, 'menu_item', itemId)) {
+          return _err(_invalid('unknown menu item'));
+        }
+        if (qty == null || note == null) {
+          return _err(_invalid('qty 1..$maxQty and note up to 140 chars'));
+        }
+        final item = view.stateOf(itemId)!;
+        if (item['available'] != true) {
+          return _err(_conflict('item not available: ${item['name_en']}'));
+        }
+        // Price comes from the hub's menu, never from the device.
+        final price = item['price_santim']! as int;
+        subtotal += price * qty;
+        lines.add({
+          'line_no': lines.length + 1,
+          'item_id': itemId,
+          'name_en': item['name_en'],
+          'name_am': item['name_am'],
+          'unit_price_santim': price,
+          'qty': qty,
+          'ready_qty': 0,
+          'issue': null,
+          'note': note,
+        });
+      }
+      final money = OrderMoney.compute(
+        subtotal: subtotal,
+        serviceBp: tax['service_bp']! as int,
+        vatBp: tax['vat_bp']! as int,
+        pricesIncludeVat: tax['prices_include_vat']! as bool,
+      );
+      return (
+        'order.placed',
+        {
+          'visit_id': visitId,
+          'number': view.idsOf('customer_order').length + 1,
+          'status': 'submitted',
+          'placed_by': actor,
+          'placed_at': now,
+          'tax_setting_id': taxId,
+          'service_bp': tax['service_bp'],
+          'vat_bp': tax['vat_bp'],
+          'prices_include_vat': tax['prices_include_vat'],
+          'subtotal_santim': money.subtotal,
+          'service_santim': money.service,
+          'vat_santim': money.vat,
+          'total_santim': money.total,
+          'served_by': null,
+          'served_at': null,
+          'lines': lines,
+        },
+        null,
+      );
+
+    case 'order.mark_ready':
+      final line = _orderLine(view, cmd.entityId, current, p['line_no']);
+      if (line == null) return _err(_invalid('no such order line'));
+      if (current!['status'] != 'submitted') {
+        return _err(_conflict('order is ${current['status']}'));
+      }
+      final qty = line['qty']! as int;
+      final ready = _int(p['ready_qty'], 1, qty);
+      if (ready == null || ready <= (line['ready_qty']! as int)) {
+        return _err(_invalid('ready_qty must grow, up to $qty'));
+      }
+      final allReady =
+          [
+            for (final l in current['lines']! as List<Object?>)
+              l! as Map<String, Object?>,
+          ].every(
+            (l) =>
+                (l['line_no'] == line['line_no'] ? ready : l['ready_qty']) ==
+                l['qty'],
+          );
+      return (
+        'order.line_ready',
+        {
+          'line_no': line['line_no'],
+          'ready_qty': ready,
+          if (allReady) 'status': 'ready',
+        },
+        null,
+      );
+
+    case 'order.report_issue':
+      final line = _orderLine(view, cmd.entityId, current, p['line_no']);
+      if (line == null) return _err(_invalid('no such order line'));
+      if (current!['status'] == 'served' || current['status'] == 'cancelled') {
+        return _err(_conflict('order is ${current['status']}'));
+      }
+      final issue = p['issue'];
+      if (issue is! String || !issueReasons.contains(issue)) {
+        return _err(_invalid('issue must be one of $issueReasons'));
+      }
+      return (
+        'order.line_issue',
+        {'line_no': line['line_no'], 'issue': issue},
+        null,
+      );
+
+    case 'order.serve':
+      if (current == null || !_isA(view, 'customer_order', cmd.entityId)) {
+        return _err(_invalid('no such order'));
+      }
+      if (current['status'] != 'ready') {
+        return _err(_conflict('order is ${current['status']}, not ready'));
+      }
+      return (
+        'order.served',
+        {'status': 'served', 'served_by': actor, 'served_at': now},
+        null,
+      );
+
+    case 'payment.record':
+      if (current != null) return _err(_invalid('payment exists'));
+      final visitId = p['visit_id'];
+      if (visitId is! String || !_isA(view, 'visit', visitId)) {
+        return _err(_invalid('unknown visit'));
+      }
+      if (view.stateOf(visitId)!['status'] != 'open') {
+        return _err(_conflict('visit is not open'));
+      }
+      final method = p['method'];
+      final amount = _int(p['amount_santim'], 1, maxPaymentSantim);
+      final tip = _int(p['tip_santim'] ?? 0, 0, maxPaymentSantim);
+      if (method is! String || !paymentMethods.contains(method)) {
+        return _err(_invalid('method must be one of $paymentMethods'));
+      }
+      if (amount == null || tip == null) {
+        return _err(_invalid('amount_santim 1..$maxPaymentSantim, tip >= 0'));
+      }
+      String? ref;
+      if (method == 'cash') {
+        if (p['reference'] != null) {
+          return _err(_invalid('cash has no reference'));
+        }
+      } else {
+        ref = _reference(p['reference']);
+        if (ref == null) {
+          return _err(_invalid('reference: 6..40 letters, digits or -'));
+        }
+        for (final id in view.idsOf('payment')) {
+          final other = view.stateOf(id)!;
+          if (other['status'] == 'recorded' &&
+              other['method'] == method &&
+              other['reference'] == ref) {
+            return _err(_conflict('reference already recorded'));
+          }
+        }
+      }
+      final (due, paid) = visitBalance(view, visitId);
+      if (amount > due - paid) {
+        return _err(_conflict('more than the open balance ${due - paid}'));
+      }
+      return (
+        'payment.recorded',
+        {
+          'visit_id': visitId,
+          'method': method,
+          'amount_santim': amount,
+          'tip_santim': tip,
+          'reference': ref,
+          'status': 'recorded',
+          'received_by': actor,
+          'received_at': now,
+          'voided_by': null,
+          'voided_at': null,
+          'void_reason': null,
+        },
+        null,
+      );
+
+    case 'payment.void':
+      if (current == null || !_isA(view, 'payment', cmd.entityId)) {
+        return _err(_invalid('no such payment'));
+      }
+      if (current['status'] != 'recorded') {
+        return _err(_conflict('payment already voided'));
+      }
+      final visit = view.stateOf(current['visit_id']! as String)!;
+      if (visit['status'] != 'open') {
+        return _err(_conflict('visit is closed'));
+      }
+      final reason = _text(p['reason'], max: 200);
+      if (reason == null) return _err(_invalid('reason required'));
+      return (
+        'payment.voided',
+        {
+          'status': 'voided',
+          'voided_by': actor,
+          'voided_at': now,
+          'void_reason': reason,
+        },
+        null,
+      );
+  }
+  return _err(_invalid('unknown command'));
+}
+
+bool _isA(DomainView v, String table, String id) =>
+    v.idsOf(table).contains(id) && v.stateOf(id) != null;
+
+String? _openVisitAt(DomainView v, String tableId) {
+  for (final id in v.idsOf('visit')) {
+    final s = v.stateOf(id)!;
+    if (s['table_id'] == tableId && s['status'] == 'open') return id;
+  }
+  return null;
+}
+
+List<Map<String, Object?>> _ordersOf(DomainView v, String visitId) => [
+  for (final id in v.idsOf('customer_order'))
+    if (v.stateOf(id)!['visit_id'] == visitId) v.stateOf(id)!,
+];
+
+Map<String, Object?>? _orderLine(
+  DomainView v,
+  String orderId,
+  Map<String, Object?>? order,
+  Object? lineNo,
+) {
+  if (order == null || !_isA(v, 'customer_order', orderId)) return null;
+  for (final l in order['lines']! as List<Object?>) {
+    final line = l! as Map<String, Object?>;
+    if (line['line_no'] == lineNo) return line;
+  }
+  return null;
+}
+
+final _refPattern = RegExp(r'^[A-Za-z0-9-]{6,40}$');
+
+String? _reference(Object? v) {
+  if (v is! String) return null;
+  final t = v.trim().toUpperCase();
+  return _refPattern.hasMatch(t) ? t : null;
+}
+
+/// (amount due, amount paid) for a visit in santim. Due is the total of its
+/// orders that are not cancelled; paid is its recorded (not voided)
+/// payments, tips excluded.
+(int, int) visitBalance(DomainView v, String visitId) {
+  var due = 0;
+  for (final o in _ordersOf(v, visitId)) {
+    if (o['status'] != 'cancelled') due += o['total_santim']! as int;
+  }
+  var paid = 0;
+  for (final id in v.idsOf('payment')) {
+    final s = v.stateOf(id)!;
+    if (s['visit_id'] == visitId && s['status'] == 'recorded') {
+      paid += s['amount_santim']! as int;
+    }
+  }
+  return (due, paid);
+}
+
+/// Id of the tax setting in force at [now]: the latest `effective_from` not
+/// after [now]. Null when none is.
+String? currentTaxSetting(DomainView v, String now) {
+  final at = DateTime.parse(now);
+  String? best;
+  DateTime? bestFrom;
+  for (final id in v.idsOf('tax_setting')) {
+    final from = DateTime.parse(v.stateOf(id)!['effective_from']! as String);
+    if (!from.isAfter(at) && (bestFrom == null || from.isAfter(bestFrom))) {
+      best = id;
+      bestFrom = from;
+    }
+  }
+  return best;
+}

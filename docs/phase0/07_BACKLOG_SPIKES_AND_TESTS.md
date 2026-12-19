@@ -55,7 +55,7 @@ adb -s <PHONE_SERIAL> logcat -s BulaSms:*      # ids/lengths only
 | BULA-102 | SPIKE-A, decide hub = Android or PC | 101 | 2 d | pass rule met or fallback chosen, report with numbers |
 | BULA-103 | Design tokens + 7 prototype screens (Figma-free, Flutter widget gallery + Vue page), Amharic font check, owner picks identity | 101 | 2 d | owner approves screenshots at 360 px / tablet |
 | BULA-104 | hub_core: SQLite schema v1 (tenancy, users, devices, tables, menu), Drift migrations, command pipeline (idempotency, revision, events, outbox) | 102 | 3 d | unit tests: replay 100× = 1 effect; stale revision 409; migration test |
-|  ↳ status | Slice 1 done 2026-12-19: SQLite store (plain SQL migrations, not Drift: D-25), command pipeline, outbox, encryption hook; acceptance tests pass. Open: menu/tables/bills tables, key custody, Android build. `docs/BULA-104_STORAGE.md` | | | |
+|  ↳ status | Slice 1 done 2026-12-19: SQLite store (plain SQL migrations, not Drift: D-25), command pipeline, outbox, encryption hook; acceptance tests pass. Slice 2 done 2026-12-19: business tables (schema v2) shared with the cloud, menu/table/visit/order/payment commands, cloud ingest tested (`docs/DATABASE_AND_SYNC.md`). Open: key custody, Android build, prototype on hub commands. `docs/BULA-104_STORAGE.md` | | | |
 | BULA-105 | Pairing + pinned TLS + device auth + staff PIN (Argon2id, throttle, auto-lock) | 104 | 2 d | T10 subset: revoked device blocked, wrong PIN throttled |
 | BULA-106 | Staff app shell: modes (hub/kitchen/payment phone), language switch, menu & table CRUD (manager) | 103,104 | 2 d | widget tests; Amharic no clipping |
 | **Phase 2 — order to paid** |||||
@@ -70,7 +70,7 @@ adb -s <PHONE_SERIAL> logcat -s BulaSms:*      # ids/lengths only
 | **Phase 4 — supplies, reports, cloud** |||||
 | BULA-401 | Suppliers, purchases, kitchen receipt, expense link, waste | 202 | 2.5 d | T08 |
 | BULA-402 | Local reports + CSV/PDF export + encrypted backup/restore drill | 401 | 2.5 d | restore gives identical totals |
-| BULA-403 | Laravel API: tenants, auth+MFA, sync push/inbox/heartbeat, projections, RLS | SPIKE-B | 4 d | T09 cloud=local; T10 cross-tenant |
+| BULA-403 | Cloud API (language: D-27 pending; PostgreSQL schema and ingest rules done, see docs/DATABASE_AND_SYNC.md): tenants, auth+MFA, sync push/inbox/heartbeat, projections, RLS | SPIKE-B | 4 d | T09 cloud=local; T10 cross-tenant |
 | **Phase 5 — web** |||||
 | BULA-501 | Customer web: menu, code, cart, pending/ack/expired, waiter/bill request, pay screen, tip | 403 | 4 d | T01, T04 guest cases, T11 |
 | BULA-502 | Owner web dashboard + exports + merchant account change flow | 403 | 4 d | T09 |

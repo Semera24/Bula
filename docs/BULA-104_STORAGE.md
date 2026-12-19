@@ -42,6 +42,10 @@ The hub's validation, permission and idempotency logic is unchanged and runs the
 
 Money stays integer santim inside event data. `totalOrderSantim()` sums it with SQL integers.
 
+### Schema v2 (`PRAGMA user_version = 2`): business tables
+
+The menu, table, tax, visit, order, order line and payment tables, generated from `lib/src/schema.dart`. The cloud gets the same tables. They are written in the same transaction as the event, and on open they are checked row by row against a replay of the events. See `docs/DATABASE_AND_SYNC.md`.
+
 ### Guarantees
 
 - **One transaction per command.** The event, the idempotency row and the projection commit together or not at all. Tested by forcing a failing insert: nothing partial remains.

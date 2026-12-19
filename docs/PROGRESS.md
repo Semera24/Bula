@@ -65,3 +65,11 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Tests: 67 pass on the journal, 65 + 2 skipped on SQLite (`HUB_STORE=sqlite`), including replay 100× = 1, stale refusal, tamper refusal, migration rollback, encryption, killed-process durability. `scripts/check.ps1` all passed.
 - Not yet: domain tables (menu/tables/bills), key custody (owner unlock, recovery key), Android build of the store, device fault tests on SQLite. See docs/BULA-104_STORAGE.md.
 
+## 2026-12-19 night — one database schema for hub and cloud (D-26)
+- Owner: cloud on a Zergaw Cloud Server, same schema as the hub for sync, a proper RDBMS. Chosen: PostgreSQL (D-04) on a Zergaw Cloud Server (VPS); shared hosting does not fit. Nothing bought.
+- `schema.dart` defines the 8 business tables once; generates hub SQLite (migration v2) and cloud PostgreSQL (`db/postgres/0001_bula_cloud.sql`, with row-level security).
+- Hub commands: menu, tables, versioned tax settings, visits with guest codes, orders priced by the hub, kitchen partial ready/issues, serve, payments (reference de-duplication, no overpay), void, close only when settled.
+- Cloud ingest (`sync.dart`): events in seq order, resend-safe, gap/conflict/stale-writer refused. Test: the cloud stand-in ends with exactly the hub's rows.
+- Tests: hub_core 97 (journal) and 95 + 2 skipped (SQLite); `scripts/check.ps1` all passed.
+- Not proven: the PostgreSQL file has not run on PostgreSQL (none installed; install needs approval). API transport, API language (D-27), prototype wiring are next.
+- Git: local commit only; not pushed.

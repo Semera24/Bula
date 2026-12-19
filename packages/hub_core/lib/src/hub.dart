@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
 import 'authz.dart';
 import 'command.dart';
+import 'domain.dart';
+import 'domain_commands.dart';
+import 'schema.dart';
 import 'store.dart';
 
 /// One committed change, pushed to clients and (later) to the cloud.
@@ -52,8 +56,7 @@ class HubEvent {
   /// (docs/phase0/02 §8.3).
   HubEvent forRole(DeviceRole role) {
     if (role != DeviceRole.kitchen) return this;
-    final filtered = Map<String, Object?>.of(data)
-      ..removeWhere((k, _) => k.endsWith('_santim'));
+    final filtered = _withoutMoney(data);
     return HubEvent(
       writerGeneration: writerGeneration,
       seq: seq,
@@ -65,6 +68,19 @@ class HubEvent {
     );
   }
 }
+
+/// [m] without `*_santim` keys, at any depth (order lines carry prices).
+Map<String, Object?> _withoutMoney(Map<String, Object?> m) => {
+  for (final e in m.entries)
+    if (!e.key.endsWith('_santim'))
+      e.key: switch (e.value) {
+        final Map<String, Object?> v => _withoutMoney(v),
+        final List<Object?> l => [
+          for (final x in l) x is Map<String, Object?> ? _withoutMoney(x) : x,
+        ],
+        final v => v,
+      },
+};
 
 class _Entity {
   _Entity(this.revision, this.state);
@@ -97,7 +113,7 @@ Perm? permForCommand(String type, Map<String, Object?> payload) {
     case 'staff.set_roles':
       return Perm.manageStaff;
   }
-  return null;
+  return domainCommandPerms[type];
 }
 
 /// One authorization denial. Holds no payloads, tokens or secrets.
@@ -162,6 +178,13 @@ HubEvent? scopeEventFor(
   String? orderOwnerActorId,
 }) {
   final isOrder = e.type.startsWith('order.');
+  // Menu, floor plan and tax rates: needed by every staff screen, no secrets.
+  final isCatalog = const {
+    'menu_category',
+    'menu_item',
+    'dining_table',
+    'tax_setting',
+  }.contains(e.type.split('.').first);
   switch (deviceRole) {
     case DeviceRole.kitchen:
     case DeviceRole.display:
@@ -171,18 +194,25 @@ HubEvent? scopeEventFor(
       return null; // submit-only device
     case DeviceRole.hub:
     case DeviceRole.pos:
-      if (viewer == null) return e;
+      if (viewer == null || isCatalog) return e;
   }
-  if (!isOrder) {
+  final isVisit = e.type.startsWith('visit.');
+  if (!isOrder && !isVisit) {
     final perm = e.type.startsWith('device.')
         ? Perm.pairRevokeDevices
         : e.type.startsWith('staff.')
         ? Perm.manageStaff
+        : e.type.startsWith('payment.')
+        ? Perm.takePayment
         : null;
     if (perm == null) return null;
     return effectiveGrant(viewer, perm) == Grant.allow ? e : null;
   }
-  final owner = orderOwnerActorId ?? e.data['actor'];
+  final owner =
+      orderOwnerActorId ??
+      e.data['actor'] ??
+      e.data['placed_by'] ??
+      e.data['opened_by'];
   final session = effectiveGrant(viewer, Perm.viewEditSession);
   if (session == Grant.allow ||
       (session == Grant.own && owner is String && owner == viewer.id)) {
@@ -199,7 +229,7 @@ HubEvent? scopeEventFor(
     entityId: e.entityId,
     revision: e.revision,
     data: {
-      for (final k in const ['status', 'table'])
+      for (final k in const ['status', 'table', 'table_id'])
         if (e.data.containsKey(k)) k: e.data[k],
     },
     committedAt: e.committedAt,
@@ -453,7 +483,7 @@ class Hub {
     final owner = switch (cmd.type) {
       'spike.order_submit' => cmd.actorUserId,
       'spike.order_status' => entity?.state['actor'] as String?,
-      _ => null,
+      _ => domainResourceOwner(cmd.type, cmd.actorUserId, entity?.state),
     };
     final decision = authorize(
       actor: actor,
@@ -494,11 +524,11 @@ class Hub {
         message: 'expected revision ${cmd.expectedRevision}, is $current',
       );
     }
-    final (eventType, data, error) = _decide(cmd, entity);
+    final now = _clock().toUtc().toIso8601String();
+    final (eventType, data, error) = _decide(cmd, entity, now);
     if (error != null) return error;
 
     // 4. Commit: one journal record holds the event and the stored result.
-    final now = DateTime.now().toUtc().toIso8601String();
     final event = HubEvent(
       writerGeneration: writerGeneration,
       seq: _seq + 1,
@@ -534,6 +564,7 @@ class Hub {
   (String?, Map<String, Object?>?, CommandResult?) _decide(
     CommandEnvelope cmd,
     _Entity? entity,
+    String now,
   ) {
     CommandResult invalid(String m) =>
         CommandResult(status: CommandStatus.invalid, message: m);
@@ -594,7 +625,31 @@ class Hub {
           null,
         );
     }
+    if (domainCommandPerms.containsKey(cmd.type)) {
+      return decideDomain(cmd, entity?.state, _view, now, _newVisitCode);
+    }
     return (null, null, invalid('unknown command'));
+  }
+
+  late final DomainView _view = DomainView(
+    stateOf: (id) => _entities[id]?.state,
+    idsOf: (table) => _domainIds[table] ?? const <String>{},
+  );
+
+  /// Ids of business entities per table (insertion order).
+  final Map<String, Set<String>> _domainIds = {
+    for (final t in domainTables) t.name: <String>{},
+  };
+
+  static final _rng = Random.secure();
+
+  /// Visit code for the guest QR: 6 characters, no 0/O/1/I/L.
+  static String _newVisitCode() {
+    const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+    return String.fromCharCodes([
+      for (var i = 0; i < 6; i++)
+        alphabet.codeUnitAt(_rng.nextInt(alphabet.length)),
+    ]);
   }
 
   /// Parses a `staff.set_roles` payload, or null when malformed.
@@ -716,6 +771,9 @@ class Hub {
           'roles': e.data['roles'],
           'delegations': e.data['delegations'],
         });
+    }
+    if (isDomainEvent(e.type)) {
+      _domainIds[domainTableFor(e.type)]!.add(e.entityId);
     }
     // Same projection rule as the SQLite `entity` table (store.dart).
     _entities[e.entityId] = _Entity(

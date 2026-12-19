@@ -1,0 +1,113 @@
+# Database and sync: one schema for the hub and the cloud
+
+Status: 2026-12-19. Built and tested on the hub side (SQLite). The cloud side (PostgreSQL) is generated and its sync rules are tested against a SQLite stand-in. It has not yet been run on a real PostgreSQL server: see "Not yet proven".
+
+## The decision in one paragraph
+
+The café hub keeps working offline on **SQLite** (encrypted, D-25). The cloud, on a **Zergaw Cloud Server** in Ethiopia, uses **PostgreSQL** (already chosen in D-04). Both databases get their business tables from **one definition**, `packages/hub_core/lib/src/schema.dart`. The hub sends its **events** to the cloud. The cloud applies them with **the same Dart rules** the hub used, so a payment, order or menu row has the same table, columns, keys and values in both places. The web apps (owner dashboard, guest QR menu) read the cloud copy.
+
+## Why PostgreSQL on Zergaw
+
+- Zergaw Cloud sells Ethiopian-hosted Cloud Servers: dedicated vCPU, RAM and SSD (https://zergaw.com/cloud-server/). That is a VPS, so we install PostgreSQL ourselves. Its shared hosting plans (https://zergaw.com/shared-hosting-platform/) normally offer only MySQL/MariaDB through a control panel, and Zergaw lists no managed PostgreSQL product. **So choose a Cloud Server plan, not shared hosting.** Bula does not buy anything: the owner chooses and pays for the plan.
+- PostgreSQL gives row-level security, so one café can never read another café's rows even if API code has a bug. It also gives transactional DDL (a failed migration leaves nothing half-done) and strict types and CHECK constraints that match the hub's STRICT SQLite tables.
+- Fallback if only shared hosting is possible: MySQL 8 can host the same tables, but has no row-level security. A MySQL dialect would be added to the same generator. Not built.
+
+## What is shared
+
+| Piece | File | Used by |
+|---|---|---|
+| Table definition (columns, types, checks, keys, indexes) | `lib/src/schema.dart` | hub migration v2, cloud SQL |
+| Hub SQL (review copy) | `db/sqlite/hub_v2_domain.sql` (generated) | hub |
+| Cloud SQL | `db/postgres/0001_bula_cloud.sql` (generated) | cloud |
+| Business commands and checks | `lib/src/domain_commands.dart` | hub (cloud for guest QR later) |
+| Event → entity state → rows | `lib/src/domain.dart` | hub SQLite, hub memory, cloud ingest |
+| Money (santim, basis points, VAT included/added) | `lib/src/money.dart` | hub, cloud, apps |
+| Cloud ingest (accept, de-duplicate, project) | `lib/src/sync.dart` | cloud |
+
+Regenerate the SQL files with `dart run tool/gen_schema.dart` (from `packages/hub_core`). `test/schema_test.dart` fails when they are stale, or when the hub and cloud column lists differ.
+
+## Business tables (domain schema v1)
+
+Every row has `tenant_id, branch_id, id` first and `revision, last_seq, updated_at` last. The primary key is `(tenant_id, id)`, and foreign keys stay inside the tenant.
+
+| Table | Holds | Notable rules |
+|---|---|---|
+| `menu_category` | category names (en/am), order, active | |
+| `menu_item` | names, `price_santim`, available | price 0..100,000 birr |
+| `dining_table` | label, area, seats, active | cannot be deactivated with an open visit |
+| `tax_setting` | `service_bp`, `vat_bp`, `prices_include_vat`, `effective_from` | never edited; a change is a new row (orders point at the one they used) |
+| `visit` | table, guest `code`, open/closed, who/when | one open visit per table; open codes unique; 6 characters without 0/O/1/I/L |
+| `customer_order` | number, status, tax snapshot, subtotal/service/VAT/total in santim | totals computed by the hub from its menu; device prices ignored |
+| `order_line` | item, name and price as ordered, qty, `ready_qty`, issue | `ready_qty <= qty` |
+| `payment` | method, `amount_santim`, `tip_santim`, reference, recorded/voided | reference required except cash; one recorded payment per (method, reference); no overpaying the open balance; void needs approval and a reason |
+
+Money columns are integer santim in both databases (`INTEGER` / `BIGINT`, `CHECK >= 0`). There is no NUMERIC, REAL or FLOAT anywhere; a test enforces this.
+
+Representation differences, handled by the writer:
+
+- Booleans are `0/1` in SQLite and `BOOLEAN` in PostgreSQL.
+- Times are ISO-8601 UTC text in SQLite (a CHECK requires the `Z`) and `TIMESTAMPTZ` in PostgreSQL.
+
+## Commands (hub)
+
+| Command | Event | Permission (RBAC doc) |
+|---|---|---|
+| `menu_category.set`, `menu_item.set`, `dining_table.set` | same name | editMenuPrices (owner, manager) |
+| `tax_setting.set` | `tax_setting.set` | paymentAccountSettings (owner only) |
+| `visit.open` / `visit.close` | `visit.opened` / `visit.closed` | createOrder (waiter: own) / takePayment |
+| `order.place` | `order.placed` | createOrder (waiter: own) |
+| `order.mark_ready`, `order.report_issue` | `order.line_ready`, `order.line_issue` | kitchenPrep |
+| `order.serve` | `order.served` | confirmServed (waiter: own orders only) |
+| `payment.record` / `payment.void` | `payment.recorded` / `payment.voided` | takePayment / approveRefundVoid |
+
+A visit closes only when every order is served and the recorded payments equal the total due. Tips are kept apart from the amount.
+
+The kitchen stream gets orders with every `*_santim` field removed, at any depth (line prices too).
+
+## Sync (hub → cloud)
+
+1. The hub's `event` table is the outbox: `unsyncedEvents()` returns events in `seq` order.
+2. The cloud's `CloudIngest.ingest` runs in one transaction. For each event it:
+   - stores it in `sync_event`,
+   - projects it onto `sync_entity` with `projectEntity`,
+   - upserts the business rows with `domainRows` and `storedRow`, the same functions the hub's SQLite store uses.
+3. Responses:
+   - `accepted` with `receivedSeq`: the hub calls `markSynced(receivedSeq)`.
+   - Resent events (a lost acknowledgement) must be identical. They are skipped, never applied twice.
+   - `gap`: the hub resends from `receivedSeq + 1`.
+   - `conflict`: same seq, different content. Never overwritten; needs investigation.
+   - `staleWriter`: the hub is older than the branch's current writer generation (failover).
+4. Row-level security: the API sets `bula.tenant_id` per transaction and connects as a role that does not own the tables.
+
+Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the other way as **commands** sent to the hub. The hub stays the only writer for a branch. Not built yet (BULA-501).
+
+## Tests (all pass, 2026-12-19)
+
+- `test/domain_test.dart` (both stores):
+  - full order → kitchen partial ready → served → telebirr + cash → close;
+  - device prices ignored;
+  - overpay, reused reference and early close refused;
+  - permission lanes (waiter, kitchen, cashier, manager);
+  - a payment resent 100 times is recorded once;
+  - bad input commits nothing;
+  - tax change applies to new orders only;
+  - kitchen sees no money;
+  - SQLite: rows hold the right santim values;
+  - editing, deleting or adding rows by hand is refused on open;
+  - the database itself refuses negative money, unknown methods, cash with a reference, `ready_qty > qty`, bad timestamps and foreign keys to nothing.
+- `test/schema_test.dart`: the generated files are current; hub migration v2 equals the generator output; hub and cloud tables have the same columns in the same order; RLS on every table; money columns are integers.
+- `test/sync_test.dart`:
+  - after uploading in batches of 3, every business table in the cloud stand-in equals the hub's, row for row;
+  - a resent batch changes nothing;
+  - a gap is refused and rolled back;
+  - a forged event is a conflict;
+  - a stale hub and an unknown branch are refused.
+- `scripts/check.ps1`: all passed (hub_core 97 on the journal, 95 + 2 skipped on SQLite, prototype 27, staff 1).
+
+## Not yet proven
+
+- **The PostgreSQL SQL has not been executed.** No PostgreSQL is installed here (installing needs owner approval; the Windows binaries zip is roughly 300 MB, to be confirmed before any download). The cloud sync rules were tested on SQLite with the same tables. First step on a real server: run `0001_bula_cloud.sql`, then the sync tests against PostgreSQL.
+- Cloud API and transport: the HTTPS endpoint, hub authentication and the hub-side upload loop. The cloud API language is open: see D-26.
+- The prototype app still uses its in-memory demo store. Connecting the screens to the hub commands is the next build step (BULA-105/201/202).
+- Stock, expenses, tip payouts, SMS payment matching and reports tables come in later schema versions.
+- Key custody for the encrypted hub database (BULA-105/402).

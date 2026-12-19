@@ -1,0 +1,155 @@
+import 'dart:io';
+
+import 'package:hub_core/hub_core.dart';
+import 'package:test/test.dart';
+
+const tenant = 'tenant-a';
+const branch = 'branch-a';
+
+DeviceRecord device(String id, DeviceRole role) => DeviceRecord(
+  id: id,
+  tenantId: tenant,
+  branchId: branch,
+  role: role,
+  tokenHash: Hub.hashToken('token-$id'),
+);
+
+const actors = [
+  ActorRecord(id: 'owner', tenantId: tenant, roles: {StaffRole.owner}),
+  ActorRecord(id: 'mgr', tenantId: tenant, roles: {StaffRole.manager}),
+  ActorRecord(id: 'cash', tenantId: tenant, roles: {StaffRole.cashier}),
+  ActorRecord(id: 'w1', tenantId: tenant, roles: {StaffRole.waiter}),
+  ActorRecord(id: 'w2', tenantId: tenant, roles: {StaffRole.waiter}),
+  ActorRecord(id: 'chef', tenantId: tenant, roles: {StaffRole.kitchen}),
+];
+
+/// Drives one hub through the café flow. Tracks entity revisions the way a
+/// device would (from each result).
+class Cafe {
+  Cafe(this.dir, {required this.sqlite}) {
+    open();
+  }
+
+  final Directory dir;
+  final bool sqlite;
+  late Hub hub;
+  final revs = <String, int>{};
+  var _n = 0;
+  DateTime now = DateTime.utc(2026, 12, 19, 9);
+
+  String get dbPath => '${dir.path}/hub.db';
+
+  void open() {
+    hub = Hub.open(
+      store: sqlite
+          ? SqliteHubStore.open(dbPath)
+          : JournalHubStore.open('${dir.path}/hub.jsonl'),
+      hubId: 'hub-a',
+      tenantId: tenant,
+      branchId: branch,
+      devices: [
+        device('pos', DeviceRole.pos),
+        device('kit', DeviceRole.kitchen),
+        device('pay', DeviceRole.paymentPhone),
+      ],
+      actors: actors,
+      clock: () => now,
+    )..recordBoot();
+  }
+
+  Future<void> reopen() async {
+    await hub.close();
+    open();
+  }
+
+  CommandEnvelope cmd(
+    String type,
+    String entity,
+    Map<String, Object?> payload, {
+    String actor = 'owner',
+    String device = 'pos',
+    String? id,
+    int? rev,
+  }) => CommandEnvelope(
+    commandId: id ?? 'c${_n++}',
+    tenantId: tenant,
+    branchId: branch,
+    deviceId: device,
+    actorUserId: actor,
+    type: type,
+    entityId: entity,
+    expectedRevision: rev ?? revs[entity] ?? 0,
+    issuedAtDevice: '2026-12-19T09:00:00Z',
+    payload: payload,
+  );
+
+  CommandResult send(
+    String type,
+    String entity,
+    Map<String, Object?> payload, {
+    String actor = 'owner',
+    String device = 'pos',
+    String? id,
+  }) =>
+      sendCmd(cmd(type, entity, payload, actor: actor, device: device, id: id));
+
+  CommandResult sendCmd(CommandEnvelope c) {
+    final r = hub.handle(
+      c,
+      authDevice: hub.deviceForToken('token-${c.deviceId}'),
+    );
+    if (r.status == CommandStatus.ok) revs[c.entityId] = r.revision!;
+    return r;
+  }
+
+  /// Menu with two items, one table, tax 10 % service + 15 % VAT included.
+  void setUp() {
+    ok(
+      send('tax_setting.set', 'tax-1', {
+        'service_bp': 1000,
+        'vat_bp': 1500,
+        'prices_include_vat': true,
+        'effective_from': '2026-01-01T00:00:00.000Z',
+      }),
+    );
+    ok(
+      send('menu_category.set', 'cat-hot', {
+        'name_en': 'Hot drinks',
+        'name_am': 'ትኩስ መጠጦች',
+        'sort': 1,
+        'active': true,
+      }),
+    );
+    ok(
+      send('menu_item.set', 'item-buna', {
+        'category_id': 'cat-hot',
+        'name_en': 'Buna',
+        'name_am': 'ቡና',
+        'price_santim': 4500,
+        'available': true,
+        'sort': 1,
+      }),
+    );
+    ok(
+      send('menu_item.set', 'item-shai', {
+        'category_id': 'cat-hot',
+        'name_en': 'Shai',
+        'name_am': 'ሻይ',
+        'price_santim': 2575,
+        'available': true,
+        'sort': 2,
+      }),
+    );
+    ok(
+      send('dining_table.set', 'table-1', {
+        'label': 'T1',
+        'area': 'Inside',
+        'seats': 4,
+        'active': true,
+      }),
+    );
+  }
+}
+
+void ok(CommandResult r) =>
+    expect(r.status, CommandStatus.ok, reason: r.message);
