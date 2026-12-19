@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/scope.dart';
 import '../app/theme.dart';
+import '../domain/models.dart';
 import '../widgets/common.dart';
 
 /// Mirror of the hub's rule table (packages/hub_core/lib/src/authz.dart,
@@ -266,6 +267,164 @@ class BackupAdmin extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// "10" → 1000 bp, "7.5" → 750 bp, "7.25" → 725 bp. No floating point.
+/// Returns null for anything else or above [maxBp].
+int? parsePercentBp(String text, {int maxBp = 5000}) {
+  final m = RegExp(r'^\s*(\d{1,2})(?:\.(\d{1,2}))?\s*$').firstMatch(text);
+  if (m == null) return null;
+  final frac = (m.group(2) ?? '').padRight(2, '0');
+  final bp = int.parse(m.group(1)!) * 100 + int.parse(frac);
+  return bp > maxBp ? null : bp;
+}
+
+/// Service charge and VAT (QA-006). Changes apply to new orders only; every
+/// order keeps the snapshot it was taken with. Bula is not a fiscal device.
+class TaxSettingsAdmin extends StatefulWidget {
+  const TaxSettingsAdmin({super.key});
+  @override
+  State<TaxSettingsAdmin> createState() => _TaxSettingsAdminState();
+}
+
+class _TaxSettingsAdminState extends State<TaxSettingsAdmin> {
+  final service = TextEditingController();
+  final vat = TextEditingController();
+  bool include = true;
+  bool _loaded = false;
+  String? error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    final s = context.repo.taxSettings;
+    service.text = TaxSettings.pct(s.serviceBp);
+    vat.text = TaxSettings.pct(s.vatBp);
+    include = s.pricesIncludeVat;
+  }
+
+  @override
+  void dispose() {
+    service.dispose();
+    vat.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final sv = parsePercentBp(service.text, maxBp: 3000);
+    final vt = parsePercentBp(vat.text, maxBp: 3000);
+    if (sv == null || vt == null) {
+      setState(() => error = context.t('percentInvalid'));
+      return;
+    }
+    context.repo.setTaxSettings(
+      TaxSettings(
+        serviceBp: sv,
+        vatBp: vt,
+        pricesIncludeVat: include,
+        effectiveFrom: DateTime.now(),
+      ),
+    );
+    setState(() => error = null);
+    showToast(context, context.t('taxSaved'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.repo.taxSettings;
+    final d = s.effectiveFrom;
+    final since =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Notice(
+          icon: Icons.receipt_long_rounded,
+          color: BulaColors.gold,
+          text: context.t('notFiscalLong'),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionTitle(context.t('taxAndService')),
+                Text(
+                  '${context.t('effectiveSince')}: $since',
+                  key: const Key('tax-since'),
+                  style: const TextStyle(color: BulaColors.muted),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 12,
+                  children: [
+                    SizedBox(
+                      width: 200,
+                      child: TextField(
+                        key: const Key('service-pct'),
+                        controller: service,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: context.t('serviceLabel'),
+                          suffixText: '%',
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 200,
+                      child: TextField(
+                        key: const Key('vat-pct'),
+                        controller: vat,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: context.t('vatLabel'),
+                          suffixText: '%',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  key: const Key('prices-include-vat'),
+                  contentPadding: EdgeInsets.zero,
+                  value: include,
+                  onChanged: (v) => setState(() => include = v),
+                  title: Text(context.t('pricesIncludeVat')),
+                ),
+                if (error != null)
+                  Text(
+                    error!,
+                    style: const TextStyle(color: BulaColors.berbere),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  context.t('appliesNewOrders'),
+                  style: const TextStyle(color: BulaColors.muted),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  key: const Key('save-tax'),
+                  onPressed: _save,
+                  icon: const Icon(Icons.save_rounded),
+                  label: Text(context.t('save')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _Notice extends StatelessWidget {

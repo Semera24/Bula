@@ -13,11 +13,34 @@ class HourlyBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maxV = values.fold(1, math.max);
+    // Y axis (QA-011): top, middle and zero, in birr, aligned with the bars'
+    // drawable height (bars sit above an 18 px hour label).
+    const labelH = 18.0;
+    final axis = SizedBox(
+      key: const Key('bars-axis'),
+      width: 40,
+      height: height,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final f in const [1.0, 0.5, 0.0]) ...[
+            if (f != 1.0) const Spacer(),
+            Text(
+              compactBirr((maxV * f).round()),
+              style: const TextStyle(fontSize: 10, color: BulaColors.muted),
+            ),
+          ],
+          const SizedBox(height: labelH),
+        ],
+      ),
+    );
     return SizedBox(
       height: height,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          axis,
+          const SizedBox(width: 4),
           for (var i = 0; i < values.length; i++)
             Expanded(
               child: Tooltip(
@@ -53,11 +76,16 @@ class HourlyBars extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        '${8 + i}',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: BulaColors.muted,
+                      // Narrow phones: shrink the hour label, never wrap it.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${8 + i}',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: BulaColors.muted,
+                          ),
                         ),
                       ),
                     ],
@@ -69,6 +97,14 @@ class HourlyBars extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 12,400 birr → "12.4k"; 850 birr → "850". Input in santim.
+String compactBirr(int santim) {
+  final birr = santim ~/ 100;
+  if (birr < 1000) return '$birr';
+  final k = birr / 1000;
+  return '${k >= 10 ? k.toStringAsFixed(0) : k.toStringAsFixed(1)}k';
 }
 
 /// Donut of (color, value) slices.

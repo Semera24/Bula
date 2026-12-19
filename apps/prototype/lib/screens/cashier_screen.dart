@@ -235,11 +235,14 @@ class _BillPanelState extends State<_BillPanel> {
                       ),
                   const Divider(height: 26),
                   _row(context.t('subtotal'), formatBirr(bill.subtotal)),
-                  _row(context.t('service'), formatBirr(bill.service)),
                   _row(
-                    context.t('vatIncl'),
-                    formatBirr(bill.vatIncluded),
-                    muted: true,
+                    '${context.t('serviceLabel')} ${TaxSettings.pct(bill.tax.serviceBp)}%',
+                    formatBirr(bill.service),
+                  ),
+                  _row(
+                    '${context.t(bill.tax.pricesIncludeVat ? 'vatIncluded' : 'vatAdded')} ${TaxSettings.pct(bill.tax.vatBp)}%',
+                    formatBirr(bill.vat),
+                    muted: bill.tax.pricesIncludeVat,
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -260,6 +263,15 @@ class _BillPanelState extends State<_BillPanel> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.t('notFiscal'),
+                    key: const Key('not-fiscal'),
+                    style: const TextStyle(
+                      color: BulaColors.muted,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),

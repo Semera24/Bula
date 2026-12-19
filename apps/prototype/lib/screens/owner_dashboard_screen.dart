@@ -75,6 +75,10 @@ class OwnerOverview extends StatelessWidget {
               context.t('salesByHour'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            Text(
+              '${context.t('todaySoFar')} · ${context.t('birrAxis')}',
+              style: const TextStyle(color: BulaColors.muted, fontSize: 12),
+            ),
             const SizedBox(height: 16),
             HourlyBars(values: repo.hourlySalesSantim),
           ],
@@ -152,7 +156,14 @@ class _PaymentMix extends StatelessWidget {
     for (final p in repo.payments) {
       by[p.method] = (by[p.method] ?? 0) + p.amountSantim;
     }
-    final total = by.values.fold(0, (s, v) => s + v);
+    final entries = by.entries.toList();
+    // Largest remainder: legend sums to exactly 100 and the centre figure is
+    // the sum of the same rounded legend values (QA-011).
+    final pct = wholePercents([for (final e in entries) e.value]);
+    var digital = 0;
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].key != PayMethod.cash) digital += pct[i];
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -163,6 +174,10 @@ class _PaymentMix extends StatelessWidget {
               context.t('paymentMix'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            Text(
+              context.t('todaySoFar'),
+              style: const TextStyle(color: BulaColors.muted, fontSize: 12),
+            ),
             const SizedBox(height: 14),
             Row(
               children: [
@@ -171,7 +186,7 @@ class _PaymentMix extends StatelessWidget {
                     for (final e in by.entries) (payColor(e.key), e.value),
                   ],
                   center: Text(
-                    '${(total - (by[PayMethod.cash] ?? 0)) * 100 ~/ (total == 0 ? 1 : total)}%\n${context.t('digital')}',
+                    '$digital%\n${context.t('digital')}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
@@ -181,7 +196,7 @@ class _PaymentMix extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final e in by.entries)
+                      for (final (i, e) in entries.indexed)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(
@@ -202,7 +217,7 @@ class _PaymentMix extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                '${e.value * 100 ~/ total}%',
+                                '${pct[i]}%',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),

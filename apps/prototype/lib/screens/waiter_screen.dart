@@ -44,6 +44,15 @@ class _WaiterScreenState extends State<WaiterScreen> {
       for (final o in repo.orders)
         if (o.status == OrderStatus.ready && o.waiterId == waiter.id) o,
     ];
+    // Kitchen-reported problems on this waiter's open orders (QA-008).
+    final issues = [
+      for (final o in repo.orders)
+        if (o.waiterId == waiter.id &&
+            o.status != OrderStatus.served &&
+            o.status != OrderStatus.paid)
+          for (final l in o.lines)
+            if (l.issue != null) (o, l),
+    ];
     final tables = [
       for (final t in repo.tables)
         if (t.area == area && (!mineOnly || t.waiterId == waiter.id)) t,
@@ -60,15 +69,8 @@ class _WaiterScreenState extends State<WaiterScreen> {
       appBar: bulaAppBar(
         context,
         '${context.t('goodMorning')}, ${context.b(waiter.name).split(' ').first}',
+        // Sign-out / switch user lives in the shared account menu.
         subtitle: Text(context.t('waiter')),
-        actions: [
-          IconButton(
-            tooltip: context.t('logout'),
-            onPressed: () =>
-                Navigator.of(context).pushReplacementNamed('/login'),
-            icon: StaffAvatar(waiter, size: 32),
-          ),
-        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: BulaColors.berbere,
@@ -84,6 +86,26 @@ class _WaiterScreenState extends State<WaiterScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
+                for (final (o, l) in issues)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Card(
+                      key: Key('issue-alert-${o.id}'),
+                      color: BulaColors.berbere.withValues(alpha: 0.08),
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.report_rounded,
+                          color: BulaColors.berbere,
+                        ),
+                        title: Text(
+                          '${repo.tableById(o.tableId).label} · #${o.number} · ${context.b(l.item.name)}',
+                        ),
+                        subtitle: Text(
+                          '${context.t('kitchenSays')}: ${context.t('issue_${l.issue!.name}')}',
+                        ),
+                      ),
+                    ),
+                  ),
                 for (final o in ready)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),

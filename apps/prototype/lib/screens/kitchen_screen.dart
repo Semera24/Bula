@@ -36,8 +36,10 @@ class _KitchenScreenState extends State<KitchenScreen> {
         context,
         context.t('kitchen'),
         dark: true,
+        // QA-008: the header counts exactly what the columns show.
         subtitle: Text(
-          '${of(OrderStatus.newOrder).length + of(OrderStatus.preparing).length} ${context.t('ordersCount').toLowerCase()}',
+          '${of(OrderStatus.newOrder).length + of(OrderStatus.preparing).length} ${context.t('activeTickets')} · ${of(OrderStatus.ready).length} ${context.t('readyTickets')}',
+          key: const Key('kitchen-count'),
         ),
       ),
       body: Column(
@@ -151,14 +153,17 @@ class _Ticket extends StatelessWidget {
     final t = repo.tableById(order.tableId);
     final w = repo.staffById(order.waiterId);
     final late = order.minutesAgo >= 15 && order.status != OrderStatus.ready;
+    // The kitchen never marks food served: the waiter confirms that
+    // (hub permission confirmServed; kitchen devices are capped to kitchenPrep).
     final action = switch (order.status) {
       OrderStatus.newOrder => (
         context.t('start'),
         Icons.local_fire_department_rounded,
       ),
-      OrderStatus.preparing => (context.t('done'), Icons.check_rounded),
-      _ => (context.t('served'), Icons.room_service_rounded),
+      OrderStatus.preparing => (context.t('allDone'), Icons.check_rounded),
+      _ => null,
     };
+    final preparing = order.status == OrderStatus.preparing;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -222,72 +227,152 @@ class _Ticket extends StatelessWidget {
               ],
             ),
             const Divider(color: Colors.white12, height: 20),
-            for (final l in order.lines)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 34,
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white10,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${l.qty}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 17,
+            for (final (i, l) in order.lines.indexed)
+              InkWell(
+                key: Key('line-${order.id}-$i'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: preparing && l.readyQty < l.qty
+                    ? () => repo.markLineReady(order.id, i)
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 34,
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white10,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          preparing && l.readyQty > 0
+                              ? '${l.readyQty}/${l.qty}'
+                              : '${l.qty}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 17,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.b(l.item.name),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (l.item.fasting)
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              context.t('fasting'),
+                              context.b(l.item.name),
                               style: const TextStyle(
-                                color: Color(0xFF7FD3A6),
-                                fontSize: 12,
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                        ],
+                            if (l.item.fasting)
+                              Text(
+                                context.t('fasting'),
+                                style: const TextStyle(
+                                  color: Color(0xFF7FD3A6),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            if (l.issue != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Pill(
+                                  context.t('issue_${l.issue!.name}'),
+                                  color: BulaColors.berbere,
+                                  icon: Icons.report_rounded,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      if (order.status != OrderStatus.ready)
+                        IconButton(
+                          key: Key('issue-${order.id}-$i'),
+                          tooltip: context.t('reportIssue'),
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.flag_outlined,
+                            color: Colors.white38,
+                          ),
+                          onPressed: () => _reportIssue(context, order, i),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (preparing)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  context.t('tapLineReady'),
+                  style: const TextStyle(color: Colors.white38, fontSize: 12),
                 ),
               ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: order.status == OrderStatus.preparing
-                    ? BulaColors.ink
-                    : Colors.white,
-                minimumSize: const Size(0, 48),
+            if (action != null)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: color,
+                  foregroundColor: preparing ? BulaColors.ink : Colors.white,
+                  minimumSize: const Size(0, 48),
+                ),
+                onPressed: () => repo.advanceOrder(order.id),
+                icon: Icon(action.$2),
+                label: Text(action.$1),
+              )
+            else
+              Row(
+                key: const Key('waiting-waiter'),
+                children: [
+                  const Icon(
+                    Icons.room_service_rounded,
+                    color: Color(0xFF7FD3A6),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.t('waitingWaiter'),
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ),
+                ],
               ),
-              onPressed: () => repo.advanceOrder(order.id),
-              icon: Icon(action.$2),
-              label: Text(action.$1),
-            ),
           ],
         ),
       ),
     );
   }
+}
+
+Future<void> _reportIssue(BuildContext context, Order order, int line) async {
+  final repo = context.repo;
+  final reason = await showModalBottomSheet<IssueReason>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text(
+              '${c.t('reportIssue')} · ${c.b(order.lines[line].item.name)}',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+          for (final r in IssueReason.values)
+            ListTile(
+              leading: const Icon(Icons.report_rounded),
+              title: Text(c.t('issue_${r.name}')),
+              onTap: () => Navigator.pop(c, r),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (reason != null) repo.reportIssue(order.id, line, reason);
 }

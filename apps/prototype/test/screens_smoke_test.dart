@@ -199,4 +199,87 @@ void main() {
     await open(t, '/onboarding');
     expect(find.byType(SwitchListTile), findsNothing);
   });
+
+  testWidgets('kitchen header counts what is shown; ready waits for waiter', (
+    t,
+  ) async {
+    await start(t, const Size(1280, 800));
+    session(t).signIn('s-tigist');
+    await open(t, '/kitchen');
+    final repo = AppScope.of(t.element(find.byType(MaterialApp))).repo;
+    int n(OrderStatus s) => repo.orders.where((o) => o.status == s).length;
+    final active = n(OrderStatus.newOrder) + n(OrderStatus.preparing);
+    expect(
+      find.text('$active in progress · ${n(OrderStatus.ready)} ready'),
+      findsOneWidget,
+    );
+    // No "Served" action in the kitchen; ready tickets wait for the waiter.
+    expect(find.text('Served'), findsNothing);
+    expect(
+      find.byKey(const Key('waiting-waiter')),
+      findsNWidgets(n(OrderStatus.ready)),
+    );
+  });
+
+  testWidgets('kitchen-reported problem reaches the waiter', (t) async {
+    await start(t, const Size(390, 844));
+    final repo = AppScope.of(t.element(find.byType(MaterialApp))).repo;
+    final o = repo.submitOrder(
+      tableId: 't1',
+      waiterId: 's-abebe',
+      lines: [OrderLine(repo.menu.first, 1)],
+    );
+    session(t).signIn('s-tigist');
+    await open(t, '/kitchen');
+    await t.ensureVisible(find.byKey(Key('issue-${o.id}-0')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key('issue-${o.id}-0')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Out of stock'));
+    await t.pumpAndSettle();
+    session(t).signIn('s-abebe');
+    await open(t, '/waiter');
+    expect(find.byKey(Key('issue-alert-${o.id}')), findsOneWidget);
+    expect(find.textContaining('Out of stock'), findsOneWidget);
+  });
+
+  testWidgets('cashier bill shows configured rates and no fiscal claim', (
+    t,
+  ) async {
+    await start(t, const Size(1280, 800));
+    session(t).signIn('s-meron');
+    await open(t, '/cashier');
+    // Open the first table that has a bill.
+    await t.tap(find.text('V1').first);
+    await t.pumpAndSettle();
+    expect(find.text('Service 10%'), findsOneWidget);
+    expect(find.text('VAT included 15%'), findsOneWidget);
+    expect(find.byKey(const Key('not-fiscal')), findsOneWidget);
+  });
+
+  testWidgets('owner changes service charge in Settings', (t) async {
+    await start(t, const Size(1280, 800));
+    session(t).signIn('s-selam');
+    await open(t, '/admin');
+    await t.ensureVisible(find.text('Settings').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Settings').first);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('service-pct')), 'abc');
+    await t.tap(find.byKey(const Key('save-tax')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Enter a percentage'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('service-pct')), '7.5');
+    await t.tap(find.byKey(const Key('save-tax')));
+    await t.pumpAndSettle();
+    final repo = AppScope.of(t.element(find.byType(MaterialApp))).repo;
+    expect(repo.taxSettings.serviceBp, 750);
+  });
+
+  testWidgets('admin deep link opens a section', (t) async {
+    await start(t, const Size(1280, 800));
+    session(t).signIn('s-selam');
+    await open(t, '/admin?section=backupNav');
+    expect(find.byKey(const Key('backup-never')), findsOneWidget);
+  });
 }

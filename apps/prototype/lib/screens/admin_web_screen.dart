@@ -21,6 +21,22 @@ class AdminWebScreen extends StatefulWidget {
 
 class _AdminWebScreenState extends State<AdminWebScreen> {
   int section = 0;
+  bool _opened = false;
+
+  // `/admin?section=backupNav` opens a section directly (deep links,
+  // screenshots). Unknown names fall back to the overview.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_opened) return;
+    _opened = true;
+    final name = ModalRoute.of(context)?.settings.name;
+    final want = name == null
+        ? null
+        : Uri.parse(name).queryParameters['section'];
+    final i = _nav.indexWhere((n) => n.$1 == want);
+    if (i >= 0) section = i;
+  }
 
   static const _nav = [
     ('overview', Icons.space_dashboard_rounded),
@@ -55,6 +71,7 @@ class _AdminWebScreenState extends State<AdminWebScreen> {
       5 => const RolesAdmin(),
       6 => const DevicesAdmin(),
       7 => const BackupAdmin(),
+      9 => const TaxSettingsAdmin(),
       _ => _Soon(title: context.t(_nav[section].$1)),
     };
     return Scaffold(
@@ -146,44 +163,46 @@ class _Sidebar extends StatelessWidget {
           ),
           // Scrolls when the owner sections outgrow a short window.
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                for (var i = 0; i < items.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 2,
-                    ),
-                    child: Material(
-                      color: i == selected
-                          ? Colors.white.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        leading: Icon(
-                          items[i].$2,
-                          color: i == selected
-                              ? BulaColors.gold
-                              : Colors.white60,
-                        ),
-                        title: Text(
-                          items[i].$1,
-                          style: TextStyle(
-                            color: i == selected
-                                ? Colors.white
-                                : Colors.white70,
-                            fontWeight: FontWeight.w600,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
+                      child: Material(
+                        color: i == selected
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
+                          leading: Icon(
+                            items[i].$2,
+                            color: i == selected
+                                ? BulaColors.gold
+                                : Colors.white60,
+                          ),
+                          title: Text(
+                            items[i].$1,
+                            style: TextStyle(
+                              color: i == selected
+                                  ? Colors.white
+                                  : Colors.white70,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onTap: () => onSelect(i),
                         ),
-                        onTap: () => onSelect(i),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           Padding(

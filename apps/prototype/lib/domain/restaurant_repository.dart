@@ -39,6 +39,18 @@ abstract interface class RestaurantRepository implements Listenable {
   });
   void advanceOrder(String orderId);
 
+  /// Kitchen finished one more portion of a line (partial preparation).
+  /// When every line is fully ready the order becomes ready.
+  void markLineReady(String orderId, int lineIndex);
+
+  /// Kitchen reports a problem with a line; the waiter and owner see it.
+  void reportIssue(String orderId, int lineIndex, IssueReason reason);
+
+  /// Service/VAT rules applied to new orders. Owner only (enforced by the
+  /// route guard here and by the hub's paymentAccountSettings later).
+  TaxSettings get taxSettings;
+  void setTaxSettings(TaxSettings s);
+
   BillTotals billFor(String tableId);
   List<PaymentRecord> get payments;
   PaymentRecord startPayment(String tableId, PayMethod method);

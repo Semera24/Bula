@@ -124,6 +124,12 @@ class OrderLine {
   final MenuItem item;
   int qty;
   String note;
+
+  /// How many of [qty] the kitchen has finished (partial preparation).
+  int readyQty = 0;
+
+  /// Kitchen-reported problem with this line, or null.
+  IssueReason? issue;
   int get totalSantim => item.priceSantim * qty;
 }
 
@@ -137,7 +143,8 @@ class Order {
     required this.minutesAgo,
     this.status = OrderStatus.newOrder,
     this.fromGuestQr = false,
-  });
+    TaxSettings? tax,
+  }) : tax = tax ?? TaxSettings.initial;
   final String id;
   final int number;
   final String tableId;
@@ -146,17 +153,106 @@ class Order {
   int minutesAgo;
   OrderStatus status;
   final bool fromGuestQr;
+
+  /// Tax/service rules in force when the order was taken (snapshot), so a
+  /// later settings change never rewrites an existing bill.
+  final TaxSettings tax;
   int get subtotalSantim => lines.fold(0, (s, l) => s + l.totalSantim);
 }
 
-/// A bill's money breakdown. Prices are VAT-inclusive (15 %); VAT is shown
-/// as the included share, rounded down to the santim.
+enum IssueReason { outOfStock, wrongItem, returned, other }
+
+/// Restaurant-configured service charge and VAT, effective from a date.
+/// Rates are basis points (1000 = 10 %). Not a fiscal configuration: Bula
+/// prints no fiscal receipts.
+class TaxSettings {
+  const TaxSettings({
+    required this.serviceBp,
+    required this.vatBp,
+    required this.pricesIncludeVat,
+    required this.effectiveFrom,
+  });
+  final int serviceBp;
+  final int vatBp;
+  final bool pricesIncludeVat;
+  final DateTime effectiveFrom;
+
+  static final initial = TaxSettings(
+    serviceBp: 1000,
+    vatBp: 1500,
+    pricesIncludeVat: true,
+    effectiveFrom: DateTime(2026),
+  );
+
+  /// "10" or "7.5" for display.
+  static String pct(int bp) =>
+      bp % 100 == 0 ? '${bp ~/ 100}' : (bp / 100).toStringAsFixed(1);
+}
+
+/// Integer santim, half-up: amount × bp / 10000.
+int applyBp(int santim, int bp) => (santim * bp + 5000) ~/ 10000;
+
+/// A bill's money breakdown in integer santim. Each order is priced with its
+/// own [TaxSettings] snapshot; [tax] is the snapshot shown (the newest order's).
 class BillTotals {
-  const BillTotals(this.subtotal, this.service, this.vatIncluded, this.total);
+  const BillTotals(
+    this.subtotal,
+    this.service,
+    this.vat,
+    this.total, {
+    required this.tax,
+  });
   final int subtotal;
   final int service;
-  final int vatIncluded;
+
+  /// VAT included in (or added to) the total, depending on [tax].
+  final int vat;
   final int total;
+  final TaxSettings tax;
+
+  static BillTotals of(List<Order> orders) {
+    var sub = 0, service = 0, vat = 0, total = 0;
+    var tax = TaxSettings.initial;
+    for (final o in orders) {
+      final s = o.subtotalSantim;
+      final sv = applyBp(s, o.tax.serviceBp);
+      final base = s + sv;
+      final int v;
+      final int t;
+      if (o.tax.pricesIncludeVat) {
+        // Included share: base × vat / (1 + vat), rounded down.
+        v = base * o.tax.vatBp ~/ (10000 + o.tax.vatBp);
+        t = base;
+      } else {
+        v = applyBp(base, o.tax.vatBp);
+        t = base + v;
+      }
+      sub += s;
+      service += sv;
+      vat += v;
+      total += t;
+      tax = o.tax;
+    }
+    return BillTotals(sub, service, vat, total, tax: tax);
+  }
+}
+
+/// Whole percentages that always add up to 100 (largest-remainder method),
+/// so a chart legend never sums to 98 % or 101 %. Empty or all-zero → zeros.
+List<int> wholePercents(List<int> values) {
+  final total = values.fold(0, (s, v) => s + v);
+  if (total <= 0) return [for (final _ in values) 0];
+  final floors = [for (final v in values) v * 100 ~/ total];
+  final rems = [for (final v in values) v * 100 % total];
+  var left = 100 - floors.fold(0, (s, v) => s + v);
+  final order = [for (var i = 0; i < values.length; i++) i]
+    ..sort((a, b) => rems[b].compareTo(rems[a]));
+  for (final i in order) {
+    if (left == 0) break;
+    floors[i]++;
+    left--;
+  }
+  return floors;
 }
 
 class PaymentRecord {

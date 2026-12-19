@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bula brand colours (lib/app/theme.dart BulaColors). QA-005. -->
+<resources>
+    <color name="bula_coffee">#4A2C21</color>
+    <color name="bula_gold">#E0A43A</color>
+    <color name="bula_cream">#FBF6EE</color>
+</resources>

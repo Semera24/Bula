@@ -240,6 +240,7 @@ class DemoRestaurantStore extends ChangeNotifier
       lines: lines,
       minutesAgo: 0,
       fromGuestQr: fromGuestQr,
+      tax: _tax,
     );
     _orders.add(o);
     final t = tableById(tableId);
@@ -263,6 +264,11 @@ class DemoRestaurantStore extends ChangeNotifier
       OrderStatus.served => OrderStatus.served,
       OrderStatus.paid => OrderStatus.paid,
     };
+    if (o.status == OrderStatus.ready) {
+      for (final l in o.lines) {
+        l.readyQty = l.qty;
+      }
+    }
     final t = tableById(o.tableId);
     if (t.status != TableStatus.billRequested) {
       final open = ordersForTable(t.id);
@@ -274,11 +280,36 @@ class DemoRestaurantStore extends ChangeNotifier
   }
 
   @override
-  BillTotals billFor(String tableId) {
-    final sub = ordersForTable(tableId).fold(0, (s, o) => s + o.subtotalSantim);
-    final service = sub * 10 ~/ 100;
-    final total = sub + service;
-    return BillTotals(sub, service, total * 15 ~/ 115, total);
+  BillTotals billFor(String tableId) => BillTotals.of(ordersForTable(tableId));
+
+  TaxSettings _tax = TaxSettings.initial;
+
+  @override
+  TaxSettings get taxSettings => _tax;
+
+  @override
+  void setTaxSettings(TaxSettings s) {
+    _tax = s;
+    notifyListeners();
+  }
+
+  @override
+  void markLineReady(String orderId, int lineIndex) {
+    final o = _orders.firstWhere((x) => x.id == orderId);
+    if (o.status != OrderStatus.preparing) return;
+    final l = o.lines[lineIndex];
+    if (l.readyQty < l.qty) l.readyQty++;
+    if (o.lines.every((x) => x.readyQty >= x.qty)) {
+      advanceOrder(orderId);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void reportIssue(String orderId, int lineIndex, IssueReason reason) {
+    _orders.firstWhere((x) => x.id == orderId).lines[lineIndex].issue = reason;
+    notifyListeners();
   }
 
   @override
