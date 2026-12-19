@@ -64,6 +64,7 @@ Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository i
 - D-17 BULA-102b first. BULA-103 (visual prototypes) and BULA-104 (SQLite) may start after review even with the two-device test pending; the private Wi-Fi test without internet stays a mandatory gate before production. Financial-integrity and fault-injection tests are repeated after SQLite replaces the prototype journal. Windows/Linux fallback stays available.
 - D-18 API 37 SDK and additional emulator images: download sizes reported first; install only after approval. Android 17-only permissions are not requested on older Android.
 - D-19 Never claim a watchdog recovers from an Android force-stop.
+- D-20 (2026-12-19) Prototype food images stay as original painted placeholders (`food_art.dart`). No photo downloads for now; revisit with owner-approved, licensed images.
 - P-10 (own process + watchdog) and P-12 (unlock after power cut) are settled by D-16/BULA-102b; P-13 (profile/release builds for measurements) is adopted.
 
 ## BULA-102b proposals (awaiting review)

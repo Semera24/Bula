@@ -85,7 +85,7 @@ plus the POS → kitchen flow).
 
 ## Known limits (honest list)
 
-- **Food pictures are painted placeholders** (`lib/widgets/food_art.dart`),
+- **Food pictures are painted placeholders** (`lib/widgets/food_art.dart`) by owner decision D-20,
   not photos. Realistic photos need images we have the rights to use, and
   downloading them needs the owner's approval of source and size.
 - **Amharic text is a first draft** by the developer. It needs review by a
