@@ -1,0 +1,15 @@
+# V1 workflow and gates
+Target small/mid Ethiopian cafés/restaurants (not star hotels). First value: reliable daily financial records, staff handoff, receipts and tips. One restaurant, one authoritative local hub. Staff shared lobby tablet + kitchen tablet + dedicated optional SMS phone. Guest web and remote owner access need working WAN/cloud; local operations survive internet outage while hub and LAN work. If hub/LAN unavailable, red state and paper fallback, controlled catch-up. Do not promise full offline guest QR ordering.
+## Flow
+Waiter authenticates → open unique table visit + assign waiter → guest QR verified or verbal entry → submit new items (ack) → kitchen prepares partial quantities → ready → waiter served → bill request → cashier settles (cash/manual digital or confirmed SMS candidate) → explicit tip allocation → close bill and visit → owner ledger/reports. QR codes from closed visits cannot reopen them. Refund/return requires reason, approval by policy and reversal record, not deletion. Handle additional orders, partial/mixed receipts with one table bill, item-level split billing deferred unless owner approves. Tip beneficiary defaults to assigned serving waiter at allocation; reassignment/adjustment audited. Direct cash tip already held vs digital payable distinct. Example 700 bill/730 verified transfer: 700 settlement, 30 confirmed tip; otherwise excess unallocated. No auto match by amount.
+## Business settings
+Editable bilingual menu, categories availability photos optional, table numbers/zones/capacity, employees, provider account list owner-only, configurable approved tax/service/rates and snapshots. No direct bank app launch guarantee or automatic confirmation; launch verified provider links only if tested. Manual methods can be configured independently of supported SMS parsers. Track stock physical receipts/counts/adjustments/waste, purchases and supplier payments separately. Reports label bill sales, collected receipts, outstanding and refunds separately; tips excluded from restaurant sales. Do not assert net profit without sufficient costs. Export bookkeeping data, not certified fiscal invoices.
+## Gates
+A. Review current code, finalize RBAC/backup docs; update backlog, visible UI corrections.
+B. Persistence (BULA-104), secure auth/pairing, verify encrypted restore and idempotency.
+C. One connected order-to-payment flow across two physical devices; LAN without WAN test; real app APK and screenshots.
+D. SMS reuse, tips payout, purchases/expenses and accurate reports; verified parser variants and manual fallback.
+E. QR customer and owner web/cloud sync; per-tenant isolation, recoverability, subscription behavior.
+F. Pilot in 1–3 cafés, physical device compatibility, valid two hour soak, Samsung battery restrictions, reboot/force-stop behavior, API 37 permission; test Android 8+ client separately, supported modern hub; no unverified version claims.
+G. Commercial release after successful pilot and tax/payment/distribution review.
+Defer multi-branch ERP, payroll, hotel rooms, delivery, recipe costing automation, advanced loyalty and video menu hosting until pilot feedback.

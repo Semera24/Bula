@@ -1,0 +1,31 @@
+# Original screenshots (unmodified)
+
+- phone_am_00_launcher.webp
+- phone_am_03_waiter.webp
+- phone_am_04_pos.webp
+- phone_am_05_kitchen.webp
+- phone_am_06_cashier.webp
+- phone_am_09_owner.webp
+- phone_am_10_qr_menu.webp
+- phone_en_00_launcher.webp
+- phone_en_01_onboarding.webp
+- phone_en_02_login.webp
+- phone_en_03_waiter.webp
+- phone_en_04_pos.webp
+- phone_en_04b_pos_cart.webp
+- phone_en_05_kitchen.webp
+- phone_en_06_cashier.webp
+- phone_en_07_tips.webp
+- phone_en_08_supplies.webp
+- phone_en_09_owner.webp
+- phone_en_10_qr_menu.webp
+- tablet_am_04_pos.webp
+- tablet_am_05_kitchen.webp
+- tablet_am_11_admin.webp
+- tablet_en_00_launcher.webp
+- tablet_en_03_waiter.webp
+- tablet_en_04_pos.webp
+- tablet_en_05_kitchen.webp
+- tablet_en_06_cashier.webp
+- tablet_en_09_owner.webp
+- tablet_en_11_admin.webp
