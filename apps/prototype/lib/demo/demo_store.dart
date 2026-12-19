@@ -1,0 +1,344 @@
+// DEMO ONLY: in-memory implementation of RestaurantRepository for the
+// BULA-103 prototype. No persistence, no network, no real payments. The real
+// implementation will talk to the hub (packages/hub_core).
+import 'package:flutter/foundation.dart';
+
+import '../domain/models.dart';
+import '../domain/restaurant_repository.dart';
+import 'demo_data.dart';
+
+class DemoRestaurantStore extends ChangeNotifier
+    implements RestaurantRepository {
+  DemoRestaurantStore() {
+    _seed();
+  }
+
+  final List<MenuItem> _menu = [...demoMenu];
+  final List<DiningTable> _tables = demoTables();
+  final List<Order> _orders = [];
+  final List<PaymentRecord> _payments = [];
+  final List<StockItem> _stock = demoStock();
+  final List<Expense> _expenses = demoExpenses();
+  final List<TipEntry> _tips = [
+    TipEntry('s-abebe', 18000, 26500),
+    TipEntry('s-hirut', 9500, 31000),
+    TipEntry('s-dawit', 12000, 8000),
+  ];
+  int _orderNo = 140;
+  int _ref = 0;
+
+  MenuItem _item(String id) => _menu.firstWhere((m) => m.id == id);
+
+  void _seed() {
+    void seat(
+      String t,
+      int guests,
+      String w,
+      int mins,
+      List<(String, int)> items,
+      OrderStatus st,
+    ) {
+      seatTable(t, guests, w, notify: false);
+      final table = tableById(t)..seatedMinutesAgo = mins;
+      final o = submitOrder(
+        tableId: t,
+        waiterId: w,
+        lines: [for (final (id, q) in items) OrderLine(_item(id), q)],
+        notify: false,
+      );
+      o
+        ..status = st
+        ..minutesAgo = mins - 2;
+      table.status = switch (st) {
+        OrderStatus.ready => TableStatus.ready,
+        _ => TableStatus.ordered,
+      };
+    }
+
+    seat('t2', 3, 's-abebe', 34, [
+      ('m-doro', 1),
+      ('m-kitfo', 1),
+      ('m-spris', 2),
+    ], OrderStatus.served);
+    seat('t4', 2, 's-hirut', 18, [
+      ('m-beyaynetu', 2),
+      ('m-buna', 2),
+    ], OrderStatus.preparing);
+    seat('t5', 2, 's-abebe', 12, [
+      ('m-tibs', 2),
+      ('m-shiro', 1),
+      ('m-ambo', 3),
+    ], OrderStatus.newOrder);
+    seat('t9', 2, 's-dawit', 25, [
+      ('m-ful', 2),
+      ('m-macchiato', 2),
+    ], OrderStatus.ready);
+    seat('v1', 6, 's-hirut', 41, [
+      ('m-kitfo', 3),
+      ('m-doro', 2),
+      ('m-tej', 4),
+    ], OrderStatus.served);
+    tableById('v1').status = TableStatus.billRequested;
+    tableById('t2').status = TableStatus.ordered;
+    seatTable('t11', 2, 's-dawit', notify: false);
+    final guest = submitOrder(
+      tableId: 't11',
+      waiterId: 's-dawit',
+      lines: [OrderLine(_item('m-shiro'), 1), OrderLine(_item('m-shai'), 2)],
+      fromGuestQr: true,
+      notify: false,
+    );
+    guest.minutesAgo = 3;
+
+    _payments.addAll([
+      _pay(PayMethod.telebirr, 156000, 'T3', 72, MatchState.matched),
+      _pay(PayMethod.cbeBirr, 92000, 'T7', 58, MatchState.matched),
+      _pay(PayMethod.cash, 48000, 'T1', 51, MatchState.matched),
+      _pay(PayMethod.cbeTransfer, 214500, 'VIP 2', 37, MatchState.needsReview),
+      _pay(PayMethod.telebirr, 61000, 'T12', 22, MatchState.matched),
+      _pay(PayMethod.mpesa, 38500, 'T6', 9, MatchState.matched),
+    ]);
+  }
+
+  PaymentRecord _pay(
+    PayMethod m,
+    int amount,
+    String table,
+    int mins,
+    MatchState st,
+  ) {
+    _ref++;
+    final code = switch (m) {
+      PayMethod.telebirr => 'TB',
+      PayMethod.cbeBirr => 'CB',
+      PayMethod.cbeTransfer => 'FT',
+      PayMethod.mpesa => 'MP',
+      PayMethod.cash => 'CASH',
+    };
+    return PaymentRecord(
+      id: 'p$_ref',
+      method: m,
+      amountSantim: amount,
+      reference:
+          'DEMO-$code-${(48211 + _ref * 7919).toRadixString(36).toUpperCase()}',
+      tableLabel: table,
+      minutesAgo: mins,
+      state: st,
+    );
+  }
+
+  @override
+  String get restaurantName => demoRestaurantName;
+  @override
+  Bilingual get restaurantArea => demoArea;
+
+  @override
+  List<StaffMember> get staff => demoStaff;
+  @override
+  StaffMember? staffById(String id) {
+    for (final s in demoStaff) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  @override
+  bool checkPin(String staffId, String pin) => pin == demoPin;
+
+  @override
+  List<MenuCategory> get categories => demoCategories;
+  @override
+  List<MenuItem> get menu => List.unmodifiable(_menu);
+
+  @override
+  void setItemAvailable(String itemId, bool available) {
+    final i = _menu.indexWhere((m) => m.id == itemId);
+    _menu[i] = _menu[i].copyWith(available: available);
+    notifyListeners();
+  }
+
+  @override
+  void setItemPrice(String itemId, int priceSantim) {
+    final i = _menu.indexWhere((m) => m.id == itemId);
+    _menu[i] = _menu[i].copyWith(priceSantim: priceSantim);
+    notifyListeners();
+  }
+
+  @override
+  List<DiningTable> get tables => _tables;
+  @override
+  List<String> get areas => const ['indoor', 'terrace', 'vip'];
+  @override
+  DiningTable tableById(String id) => _tables.firstWhere((t) => t.id == id);
+
+  @override
+  void seatTable(
+    String tableId,
+    int guests,
+    String waiterId, {
+    bool notify = true,
+  }) {
+    tableById(tableId)
+      ..status = TableStatus.seated
+      ..guests = guests
+      ..waiterId = waiterId
+      ..seatedMinutesAgo = 0;
+    if (notify) notifyListeners();
+  }
+
+  @override
+  void requestBill(String tableId) {
+    tableById(tableId).status = TableStatus.billRequested;
+    notifyListeners();
+  }
+
+  @override
+  List<Order> get orders => _orders;
+  @override
+  List<Order> ordersForTable(String tableId) => [
+    for (final o in _orders)
+      if (o.tableId == tableId && o.status != OrderStatus.paid) o,
+  ];
+
+  @override
+  Order submitOrder({
+    required String tableId,
+    required String waiterId,
+    required List<OrderLine> lines,
+    bool fromGuestQr = false,
+    bool notify = true,
+  }) {
+    final o = Order(
+      id: 'o${++_orderNo}',
+      number: _orderNo,
+      tableId: tableId,
+      waiterId: waiterId,
+      lines: lines,
+      minutesAgo: 0,
+      fromGuestQr: fromGuestQr,
+    );
+    _orders.add(o);
+    final t = tableById(tableId);
+    if (t.status == TableStatus.free) {
+      t
+        ..guests = 2
+        ..waiterId = waiterId;
+    }
+    t.status = TableStatus.ordered;
+    if (notify) notifyListeners();
+    return o;
+  }
+
+  @override
+  void advanceOrder(String orderId) {
+    final o = _orders.firstWhere((x) => x.id == orderId);
+    o.status = switch (o.status) {
+      OrderStatus.newOrder => OrderStatus.preparing,
+      OrderStatus.preparing => OrderStatus.ready,
+      OrderStatus.ready => OrderStatus.served,
+      OrderStatus.served => OrderStatus.served,
+      OrderStatus.paid => OrderStatus.paid,
+    };
+    final t = tableById(o.tableId);
+    if (t.status != TableStatus.billRequested) {
+      final open = ordersForTable(t.id);
+      t.status = open.any((x) => x.status == OrderStatus.ready)
+          ? TableStatus.ready
+          : TableStatus.ordered;
+    }
+    notifyListeners();
+  }
+
+  @override
+  BillTotals billFor(String tableId) {
+    final sub = ordersForTable(tableId).fold(0, (s, o) => s + o.subtotalSantim);
+    final service = sub * 10 ~/ 100;
+    final total = sub + service;
+    return BillTotals(sub, service, total * 15 ~/ 115, total);
+  }
+
+  @override
+  List<PaymentRecord> get payments => _payments;
+
+  @override
+  PaymentRecord startPayment(String tableId, PayMethod method) {
+    final p = _pay(
+      method,
+      billFor(tableId).total,
+      tableById(tableId).label,
+      0,
+      method == PayMethod.cash ? MatchState.matched : MatchState.waiting,
+    );
+    _payments.insert(0, p);
+    if (method == PayMethod.cash) _close(tableId);
+    notifyListeners();
+    return p;
+  }
+
+  @override
+  void confirmPayment(String paymentId) {
+    final p = _payments.firstWhere((x) => x.id == paymentId)
+      ..state = MatchState.matched;
+    final t = _tables.firstWhere((x) => x.label == p.tableLabel);
+    _close(t.id);
+    notifyListeners();
+  }
+
+  void _close(String tableId) {
+    for (final o in ordersForTable(tableId)) {
+      o.status = OrderStatus.paid;
+    }
+    tableById(tableId)
+      ..status = TableStatus.free
+      ..guests = 0
+      ..waiterId = null;
+  }
+
+  @override
+  void resolvePayment(String paymentId) {
+    _payments.firstWhere((x) => x.id == paymentId).state = MatchState.matched;
+    notifyListeners();
+  }
+
+  @override
+  List<TipEntry> get tips => _tips;
+
+  @override
+  void addTip(String waiterId, int santim, {required bool digital}) {
+    final t = _tips.firstWhere((x) => x.waiterId == waiterId);
+    if (digital) {
+      t.digitalSantim += santim;
+    } else {
+      t.cashSantim += santim;
+    }
+    t.paidOut = false;
+    notifyListeners();
+  }
+
+  @override
+  void payOutTip(String waiterId) {
+    _tips.firstWhere((x) => x.waiterId == waiterId).paidOut = true;
+    notifyListeners();
+  }
+
+  @override
+  List<StockItem> get stock => _stock;
+
+  @override
+  void receiveStock(String stockId, double qty) {
+    _stock.firstWhere((s) => s.id == stockId).onHand += qty;
+    notifyListeners();
+  }
+
+  @override
+  List<Expense> get expenses => _expenses;
+
+  @override
+  void addExpense(Expense e) {
+    _expenses.insert(0, e);
+    notifyListeners();
+  }
+
+  @override
+  List<int> get hourlySalesSantim => demoHourlySales;
+}

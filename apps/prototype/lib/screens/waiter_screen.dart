@@ -1,0 +1,455 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app/scope.dart';
+import '../app/theme.dart';
+import '../domain/models.dart';
+import '../widgets/common.dart';
+
+Color tableColor(TableStatus s) => switch (s) {
+  TableStatus.free => BulaColors.green,
+  TableStatus.seated => BulaColors.blue,
+  TableStatus.ordered => BulaColors.gold,
+  TableStatus.ready => BulaColors.berbere,
+  TableStatus.billRequested => const Color(0xFF8E5BB5),
+};
+
+String tableStatusLabel(BuildContext c, TableStatus s) => c.t(switch (s) {
+  TableStatus.free => 'free',
+  TableStatus.seated => 'seated',
+  TableStatus.ordered => 'ordered',
+  TableStatus.ready => 'readyToServe',
+  TableStatus.billRequested => 'billRequested',
+});
+
+/// Waiter dashboard: floor by area, ready-food alerts, one tap to act.
+class WaiterScreen extends StatefulWidget {
+  const WaiterScreen({super.key});
+  @override
+  State<WaiterScreen> createState() => _WaiterScreenState();
+}
+
+class _WaiterScreenState extends State<WaiterScreen> {
+  String area = 'indoor';
+  bool mineOnly = false;
+
+  String get me => context.scope.session.staffId ?? 's-abebe';
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = context.repo;
+    final waiter = repo.staffById(me) ?? repo.staff.first;
+    final ready = [
+      for (final o in repo.orders)
+        if (o.status == OrderStatus.ready && o.waiterId == waiter.id) o,
+    ];
+    final tables = [
+      for (final t in repo.tables)
+        if (t.area == area && (!mineOnly || t.waiterId == waiter.id)) t,
+    ];
+    final w = MediaQuery.sizeOf(context).width;
+    final cols = w >= 1100
+        ? 6
+        : w >= 800
+        ? 5
+        : w >= 560
+        ? 4
+        : 2;
+    return Scaffold(
+      appBar: bulaAppBar(
+        context,
+        '${context.t('goodMorning')}, ${context.b(waiter.name).split(' ').first}',
+        subtitle: Text(context.t('waiter')),
+        actions: [
+          IconButton(
+            tooltip: context.t('logout'),
+            onPressed: () =>
+                Navigator.of(context).pushReplacementNamed('/login'),
+            icon: StaffAvatar(waiter, size: 32),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: BulaColors.berbere,
+        foregroundColor: Colors.white,
+        onPressed: () => Navigator.of(context).pushNamed('/pos'),
+        icon: const Icon(Icons.add_rounded),
+        label: Text(context.t('newOrder')),
+      ),
+      body: Column(
+        children: [
+          const HubStatusBar(),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+              children: [
+                for (final o in ready)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _ReadyBanner(order: o),
+                  ),
+                _Summary(tables: repo.tables),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final a in repo.areas)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: BulaChip(
+                                  label: context.b(_areaName(a)),
+                                  selected: area == a,
+                                  bold: true,
+                                  onTap: () => setState(() => area = a),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    BulaChip(
+                      icon: Icons.person_rounded,
+                      label: context.t('myTables'),
+                      selected: mineOnly,
+                      onTap: () => setState(() => mineOnly = !mineOnly),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                GridView.count(
+                  crossAxisCount: cols,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.05,
+                  children: [
+                    for (final t in tables) _TableTile(table: t, me: waiter.id),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Bilingual _areaName(String a) => switch (a) {
+  'indoor' => const Bilingual('Indoor', 'ውስጥ'),
+  'terrace' => const Bilingual('Terrace', 'በረንዳ'),
+  _ => const Bilingual('VIP', 'ቪአይፒ'),
+};
+
+class _Summary extends StatelessWidget {
+  const _Summary({required this.tables});
+  final List<DiningTable> tables;
+  @override
+  Widget build(BuildContext context) {
+    int n(TableStatus s) => tables.where((t) => t.status == s).length;
+    final items = [
+      (TableStatus.free, n(TableStatus.free)),
+      (TableStatus.ordered, n(TableStatus.ordered) + n(TableStatus.seated)),
+      (TableStatus.ready, n(TableStatus.ready)),
+      (TableStatus.billRequested, n(TableStatus.billRequested)),
+    ];
+    return Row(
+      children: [
+        for (final (s, count) in items)
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border(
+                  left: BorderSide(color: tableColor(s), width: 4),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$count',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    tableStatusLabel(context, s),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: BulaColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ReadyBanner extends StatelessWidget {
+  const _ReadyBanner({required this.order});
+  final Order order;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.repo.tableById(order.tableId);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [BulaColors.berbere, Color(0xFFE0663F)],
+        ),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.room_service_rounded, color: Colors.white, size: 30),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '${t.label} · #${order.number} ${context.t('readyBanner')}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+              ),
+            ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: BulaColors.berbere,
+              minimumSize: const Size(0, 40),
+            ),
+            onPressed: () {
+              context.repo.advanceOrder(order.id);
+              showToast(context, '${t.label} · ${context.t('served')}');
+            },
+            child: Text(context.t('markServed')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TableTile extends StatelessWidget {
+  const _TableTile({required this.table, required this.me});
+  final DiningTable table;
+  final String me;
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = context.repo;
+    final color = tableColor(table.status);
+    final bill = repo.billFor(table.id);
+    final waiter = table.waiterId == null
+        ? null
+        : repo.staffById(table.waiterId!);
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _sheet(context),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: color.withValues(alpha: 0.55), width: 2),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    table.label,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (waiter != null) StaffAvatar(waiter, size: 26),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.person_rounded,
+                    size: 15,
+                    color: BulaColors.muted,
+                  ),
+                  Text(
+                    table.status == TableStatus.free
+                        ? ' ${table.seats}'
+                        : ' ${table.guests}/${table.seats}',
+                    style: const TextStyle(
+                      color: BulaColors.muted,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (table.status != TableStatus.free) ...[
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.schedule_rounded,
+                      size: 15,
+                      color: BulaColors.muted,
+                    ),
+                    Text(
+                      ' ${table.seatedMinutesAgo}′',
+                      style: const TextStyle(
+                        color: BulaColors.muted,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const Spacer(),
+              if (bill.total > 0)
+                Text(
+                  formatBirr(bill.total),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Pill(
+                tableStatusLabel(context, table.status),
+                color: color,
+                solid: table.status == TableStatus.ready,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _sheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: BulaColors.cream,
+      builder: (sheet) {
+        final repo = context.repo;
+        final orders = repo.ordersForTable(table.id);
+        final bill = repo.billFor(table.id);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '${context.t('table')} ${table.label}',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const Spacer(),
+                    Pill(
+                      tableStatusLabel(context, table.status),
+                      color: tableColor(table.status),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (final o in orders)
+                  for (final l in o.lines)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Text(
+                            '${l.qty}×  ',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          Expanded(child: Text(context.b(l.item.name))),
+                          Text(formatBirr(l.totalSantim)),
+                        ],
+                      ),
+                    ),
+                if (orders.isNotEmpty) ...[
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      Text(
+                        context.t('total'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const Spacer(),
+                      Text(
+                        formatBirr(bill.total),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                if (table.status == TableStatus.free)
+                  FilledButton.icon(
+                    onPressed: () {
+                      repo.seatTable(table.id, 2, me);
+                      Navigator.of(sheet).pop();
+                      Navigator.of(context)
+                          .pushNamed('/pos', arguments: table.id);
+                    },
+                    icon: const Icon(Icons.event_seat_rounded),
+                    label: Text(context.t('seatGuests')),
+                  )
+                else ...[
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheet).pop();
+                      Navigator.of(context)
+                          .pushNamed('/pos', arguments: table.id);
+                    },
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(context.t('newOrder')),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: table.status == TableStatus.billRequested
+                        ? null
+                        : () {
+                            repo.requestBill(table.id);
+                            Navigator.of(sheet).pop();
+                            showToast(
+                              context,
+                              '${table.label} · ${context.t('billRequested')}',
+                            );
+                          },
+                    icon: const Icon(Icons.receipt_long_rounded),
+                    label: Text(context.t('requestBill')),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
