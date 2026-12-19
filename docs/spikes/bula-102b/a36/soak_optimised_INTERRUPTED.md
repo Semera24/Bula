@@ -29,3 +29,9 @@ cleanup (battery reset, allowlist entry removed). Anything recorded after
 Next run: have the script re-check `adb forward --list` at every sample, re-add
 the forward and log each re-add, or run the load over Wi-Fi when a private
 network is available (the mandatory production gate).
+
+Update 20:21: the load resumed after the forward was restored (700/1440 at
+t=4779 s, 6 failed during the outage). Then the A36 forward was dropped a
+second time, between 20:05 and 20:21, while the emulator's forward stayed in
+place. This points to the phone's USB link resetting, not the adb server.
+It was not restored again. The script is left to finish and clean up.
