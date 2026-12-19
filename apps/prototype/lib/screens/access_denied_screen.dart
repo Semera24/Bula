@@ -27,13 +27,13 @@ class AccessDeniedScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: BulaColors.berbere.withValues(alpha: 0.1),
+                    color: BulaColors.alert.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.lock_rounded,
                     size: 40,
-                    color: BulaColors.berbere,
+                    color: BulaColors.alert,
                   ),
                 ),
                 const SizedBox(height: 18),

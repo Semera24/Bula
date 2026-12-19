@@ -1,6 +1,105 @@
 // UI strings, English and Amharic. Amharic is a first draft: a native
 // speaker must review it before any pilot (tracked in the BULA-103 report).
 const Map<String, (String, String)> _s = {
+  // Navigation (staff shell).
+  'navTables': ('Tables', 'ጠረጴዛዎች'),
+  'navOrder': ('New order', 'አዲስ ትዕዛዝ'),
+  'navKitchen': ('Kitchen', 'ወጥ ቤት'),
+  'navPayments': ('Payments', 'ክፍያዎች'),
+  'navTips': ('Tips', 'ጉርሻ'),
+  'navSupplies': ('Supplies', 'አቅርቦት'),
+  'navDashboard': ('Dashboard', 'ዳሽቦርድ'),
+  'navBackOffice': ('Back office', 'የቢሮ አስተዳደር'),
+  'navSetup': ('Café setup', 'የካፌ ማዋቀሪያ'),
+  'navGuestMenu': ('Guest menu', 'የእንግዶች ሜኑ'),
+  'navMore': ('More', 'ተጨማሪ'),
+  'collapse': ('Collapse sidebar', 'የጎን አሞሌን አሳንስ'),
+  'expand': ('Expand sidebar', 'የጎን አሞሌን አስፋ'),
+  'signOut': ('Sign out', 'ውጣ'),
+  'demoTour': ('Demo tour · all screens', 'የማሳያ ጉብኝት · ሁሉም ገጾች'),
+  'madeBy': ('Bula by Guangut Software', 'ቡላ · በጓንጉት ሶፍትዌር'),
+  // Welcome, sign in, register.
+  'welcome': ('Welcome', 'እንኳን ደህና መጡ'),
+  'staffSignIn': ('Staff sign in', 'የሰራተኛ መግቢያ'),
+  'staffSignInHint': (
+    'Waiters, cashiers, kitchen and owners: your name and PIN',
+    'አስተናጋጆች፣ ገንዘብ ተቀባዮች፣ ወጥ ቤትና ባለቤቶች፦ ስምዎና ፒንዎ',
+  ),
+  'registerCafe': ('Register your café', 'ካፌዎን ያስመዝግቡ'),
+  'registerCafeHint': (
+    'New to Bula? Owners start here',
+    'ለቡላ አዲስ ነዎት? ባለቤቶች ከዚህ ይጀምሩ',
+  ),
+  'haveInvite': ('I have an invite code', 'የግብዣ ኮድ አለኝ'),
+  'haveInviteHint': (
+    'New staff: your manager gives you a code',
+    'አዲስ ሰራተኛ፦ ኮዱን ከአስተዳዳሪዎ ያገኛሉ',
+  ),
+  'regTitle': ('Register your café', 'ካፌዎን ያስመዝግቡ'),
+  'regIntro': (
+    'You become the owner. You add your staff after setup; they do not sign up themselves.',
+    'እርስዎ ባለቤት ይሆናሉ። ሰራተኞችዎን ከማዋቀሩ በኋላ ይጨምራሉ፤ ራሳቸው አይመዘገቡም።',
+  ),
+  'ownerName': ('Your full name', 'ሙሉ ስምዎ'),
+  'phone': ('Mobile number', 'የሞባይል ቁጥር'),
+  'phoneHint': ('09… or +2519…', '09… ወይም +2519…'),
+  'emailOpt': (
+    'Email (optional, for the web dashboard)',
+    'ኢሜይል (አማራጭ፣ ለድረ-ገጽ ዳሽቦርድ)',
+  ),
+  'cafeName': ('Café or restaurant name', 'የካፌ ወይም ምግብ ቤት ስም'),
+  'newPin': ('Choose a 4-digit PIN', 'ባለ 4 አሃዝ ፒን ይምረጡ'),
+  'newPinAgain': ('Enter the PIN again', 'ፒኑን እንደገና ያስገቡ'),
+  'agree': (
+    'I agree to the terms of use and privacy notice',
+    'በአጠቃቀም ደንቦችና በግላዊነት ማሳሰቢያው እስማማለሁ',
+  ),
+  'createCafe': ('Create my café', 'ካፌዬን ፍጠር'),
+  'errRequired': ('Required', 'ያስፈልጋል'),
+  'errPhone': ('Enter an Ethiopian mobile number', 'የኢትዮጵያ ሞባይል ቁጥር ያስገቡ'),
+  'errEmail': ('Check the email address', 'የኢሜይል አድራሻውን ያረጋግጡ'),
+  'errPin': (
+    '4 digits, not easy to guess (not 1234 or 1111)',
+    '4 አሃዝ፣ በቀላሉ የማይገመት (1234 ወይም 1111 አይሁን)',
+  ),
+  'errPinMatch': ('The PINs do not match', 'ፒኖቹ አይመሳሰሉም'),
+  'errAgree': ('Please agree to continue', 'ለመቀጠል እባክዎ ይስማሙ'),
+  'regDone': (
+    'Prototype: nothing was sent or saved. Next: set up your café.',
+    'ፕሮቶታይፕ፦ ምንም አልተላከም ወይም አልተቀመጠም። ቀጥሎ፦ ካፌዎን ያዋቅሩ።',
+  ),
+  'regLater': (
+    'In the real app your number is confirmed with an SMS code.',
+    'በእውነተኛው መተግበሪያ ቁጥርዎ በኤስኤምኤስ ኮድ ይረጋገጣል።',
+  ),
+  'joinTitle': ('Join your café', 'ካፌዎን ይቀላቀሉ'),
+  'joinIntro': (
+    'Enter the 6-character invite code from your manager, then choose your own PIN. Nobody else ever sees it.',
+    'ከአስተዳዳሪዎ ያገኙትን ባለ 6 ፊደል የግብዣ ኮድ ያስገቡ፣ ከዚያ የራስዎን ፒን ይምረጡ። ሌላ ማንም አያየውም።',
+  ),
+  'inviteCode': ('Invite code', 'የግብዣ ኮድ'),
+  'errInvite': (
+    '6 letters or digits, as on the invite',
+    'በግብዣው ላይ እንዳለው 6 ፊደል ወይም አሃዝ',
+  ),
+  'joinBtn': ('Join', 'ተቀላቀል'),
+  'joinDone': (
+    'Prototype: nothing was saved. Sign in with your name and PIN.',
+    'ፕሮቶታይፕ፦ ምንም አልተቀመጠም። በስምዎና በፒንዎ ይግቡ።',
+  ),
+  'newStaff': ('New staff? Use your invite code', 'አዲስ ሰራተኛ? የግብዣ ኮድዎን ይጠቀሙ'),
+  // About.
+  'about': ('About', 'ስለ'),
+  'aboutBula': (
+    'Bula runs Ethiopian cafés and restaurants: orders, kitchen, payments, tips and books, even when the internet is down.',
+    'ቡላ የኢትዮጵያ ካፌዎችንና ምግብ ቤቶችን ያስተዳድራል፦ ትዕዛዝ፣ ወጥ ቤት፣ ክፍያ፣ ጉርሻና ሂሳብ፣ ኢንተርኔት ቢቋረጥም።',
+  ),
+  'version': ('Version', 'ስሪት'),
+  'developedBy': ('Developed by', 'ያዘጋጀው'),
+  'company': ('Company', 'ድርጅት'),
+  'contact': ('Contact', 'ያግኙን'),
+  'copied': ('Copied', 'ተቀድቷል'),
+  'copy': ('Copy', 'ቅዳ'),
   'appTagline': (
     'Run your café, even when the internet does not.',
     'ኢንተርኔት ቢቋረጥም ካፌዎን ያለማቋረጥ ያስተዳድሩ።',

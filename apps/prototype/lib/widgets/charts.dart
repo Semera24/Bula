@@ -63,13 +63,10 @@ class HourlyBars extends StatelessWidget {
                               begin: Alignment.bottomCenter,
                               end: Alignment.topCenter,
                               colors: values[i] == maxV
-                                  ? const [
-                                      BulaColors.berbere,
-                                      Color(0xFFE0663F),
-                                    ]
+                                  ? const [Color(0xFFF2A900), BulaColors.accent]
                                   : const [
-                                      BulaColors.coffeeSoft,
-                                      Color(0xFFB0805F),
+                                      BulaColors.brandSoft,
+                                      BulaColors.brandSoft,
                                     ],
                             ),
                           ),

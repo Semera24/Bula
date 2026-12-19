@@ -85,6 +85,8 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Brand mark: illustrated bowl of bula with spiced butter replaces the coffee bean and the letter mark (launcher incl. themed icon, splash, legacy mipmaps, web favicon/icons/loader, in-app mark). Web title and manifest now "Bula".
 - Prototype: analyze clean, 27 tests pass. Release APK 49.7 MB, SHA-256 a540590c…8ada5, installed on the A36; the new mark was checked on the A36 start screen and the web sign-in page.
 - `bula_dev` PostgreSQL database seeded for pgAdmin (`tool/pg_seed_dev.dart`).
+- Owner asked for the brand colours in a form other apps and agents can use: `docs/brand/GUANGUT_BRAND_GUIDE.md` (palette, measured contrast, Flutter/CSS/Tailwind/Android code, navigation pattern, logo and credit rules). Measuring contrast found two weak spots, fixed: white text on the bright end of the gradient (2.85:1; the gradient now ends at #1273BF, 4.96:1) and small yellow text on blue (now white).
+- The APK on the A36 predates that contrast fix (web build and tests include it).
 - Local commit only; not pushed.
 
 ## 2026-12-20 — staff, devices and RBAC in the database (D-29)
@@ -94,3 +96,11 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Found and fixed: an owner could not grant a role it does not itself hold (for example waiter), so a new waiter could not be set up. An owner may now grant any role; managers are still capped at their own roles.
 - `bula_dev` reseeded: 20 tables, the six demo staff by name, three devices, 56 permission grants.
 - Tests: hub_core 106 (journal) and 104 + 2 skipped (SQLite), both including PostgreSQL; `scripts/check.ps1` all passed. Local commit only; not pushed.
+
+## 2026-12-20 — Guangut colours, phone/tablet navigation, sign-in and sign-up, About (D-30)
+- Brand colours changed to Guangut Software's shiny blue, yellow and white (app, Android launcher/splash, web icons). Red now means alerts only.
+- Navigation: bottom bar with each role's main screens plus More (phone); collapsible blue sidebar (tablet). Screens beside the sidebar lay out for the width that is left. Menus list only screens the role may open.
+- New screens: Welcome (staff sign in / register your café / invite code), Register your café, Join with invite code, About (Guangut Software logo from the owner's .ai file, developer, company, contact). Prototype forms validate but send and save nothing.
+- Tests: prototype 35 pass (8 new: footer, menu, sidebar collapse, register and join validation, About, weak PINs); analyze clean. Checked in the browser at 375×812 and 1280×800.
+- A36: release APK 50.3 MB (SHA-256 ab7bf366…07d4) installed; it opens on the new Welcome screen. The phone was then in use (Weraje Ale in front), so the signed-in screens were not driven on the A36.
+- Local commit only; not pushed.

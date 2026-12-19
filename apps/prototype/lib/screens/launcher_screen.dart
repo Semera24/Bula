@@ -13,6 +13,9 @@ class LauncherScreen extends StatelessWidget {
       'staffApp',
       Icons.tablet_android_rounded,
       [
+        ('/', 'welcome', Icons.waving_hand_rounded),
+        ('/register', 'registerCafe', Icons.app_registration_rounded),
+        ('/join', 'haveInvite', Icons.vpn_key_rounded),
         ('/onboarding', 'onboarding', Icons.storefront_rounded),
         ('/login', 'login', Icons.pin_rounded),
         ('/waiter', 'waiter', Icons.table_restaurant_rounded),
@@ -22,6 +25,7 @@ class LauncherScreen extends StatelessWidget {
         ('/tips', 'tips', Icons.volunteer_activism_rounded),
         ('/supplies', 'supplies', Icons.inventory_2_rounded),
         ('/owner', 'owner', Icons.insights_rounded),
+        ('/about', 'about', Icons.info_outline_rounded),
       ],
     ),
     (
@@ -54,7 +58,7 @@ class LauncherScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
                   child: Row(
                     children: [
-                      Icon(icon, color: BulaColors.berbere),
+                      Icon(icon, color: BulaColors.brand),
                       const SizedBox(width: 10),
                       Flexible(
                         child: Text(
@@ -102,13 +106,7 @@ class LauncherScreen extends StatelessWidget {
 class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        colors: [BulaColors.coffee, Color(0xFF6B3A26)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-    ),
+    decoration: const BoxDecoration(gradient: BulaColors.shine),
     child: SafeArea(
       bottom: false,
       child: MaxWidth(
@@ -128,7 +126,7 @@ class _Hero extends StatelessWidget {
               Text(
                 context.repo.restaurantName,
                 style: const TextStyle(
-                  color: BulaColors.gold,
+                  color: Colors.white,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -141,7 +139,7 @@ class _Hero extends StatelessWidget {
               const SizedBox(height: 14),
               Pill(
                 context.t('demoNotice'),
-                color: BulaColors.gold,
+                color: Colors.white,
                 icon: Icons.science_rounded,
               ),
             ],
@@ -170,10 +168,10 @@ class _Tile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: BulaColors.sand,
+                color: BulaColors.tint,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: BulaColors.coffee),
+              child: Icon(icon, color: BulaColors.brand),
             ),
             const Spacer(),
             Text(

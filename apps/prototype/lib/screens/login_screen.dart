@@ -96,6 +96,13 @@ class _LoginScreenState extends State<LoginScreen> {
               ],
             ),
           ),
+        const SizedBox(height: 10),
+        TextButton.icon(
+          key: const Key('login-join'),
+          onPressed: () => Navigator.of(context).pushNamed('/join'),
+          icon: const Icon(Icons.vpn_key_rounded, size: 18),
+          label: Text(context.t('newStaff')),
+        ),
       ],
     );
     final pad = _PinPad(
@@ -153,10 +160,10 @@ class _StaffChip extends StatelessWidget {
     duration: const Duration(milliseconds: 200),
     width: 104,
     decoration: BoxDecoration(
-      color: selected ? BulaColors.coffee : Colors.white,
+      color: selected ? BulaColors.brand : Colors.white,
       borderRadius: BorderRadius.circular(18),
       border: Border.all(
-        color: selected ? BulaColors.coffee : const Color(0x14000000),
+        color: selected ? BulaColors.brand : const Color(0x14000000),
       ),
     ),
     child: InkWell(
@@ -183,7 +190,7 @@ class _StaffChip extends StatelessWidget {
               roleLabel(context, staff.role),
               style: TextStyle(
                 fontSize: 12,
-                color: selected ? BulaColors.gold : BulaColors.muted,
+                color: selected ? BulaColors.accent : BulaColors.muted,
               ),
             ),
           ],
@@ -238,10 +245,10 @@ class _PinPad extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: i < pin.length
-                        ? BulaColors.coffee
+                        ? BulaColors.brand
                         : (error
-                              ? BulaColors.berbere.withValues(alpha: 0.3)
-                              : BulaColors.sand),
+                              ? BulaColors.alert.withValues(alpha: 0.3)
+                              : BulaColors.tint),
                   ),
                 ),
             ],
@@ -255,7 +262,7 @@ class _PinPad extends StatelessWidget {
               maxLines: 2,
               style: TextStyle(
                 fontSize: 12,
-                color: error ? BulaColors.berbere : BulaColors.muted,
+                color: error ? BulaColors.alert : BulaColors.muted,
               ),
             ),
           ),
@@ -279,7 +286,7 @@ class _PinPad extends StatelessWidget {
                           ? null
                           : TextButton(
                               style: TextButton.styleFrom(
-                                backgroundColor: BulaColors.cream,
+                                backgroundColor: BulaColors.canvas,
                                 foregroundColor: BulaColors.ink,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),

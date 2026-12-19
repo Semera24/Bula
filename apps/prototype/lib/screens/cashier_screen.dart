@@ -38,14 +38,14 @@ class _CashierScreenState extends State<CashierScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Card(
-              color: selected == t.id ? BulaColors.sand : Colors.white,
+              color: selected == t.id ? BulaColors.tint : Colors.white,
               child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 6,
                 ),
                 leading: CircleAvatar(
-                  backgroundColor: BulaColors.coffee,
+                  backgroundColor: BulaColors.brand,
                   child: Text(
                     t.label.replaceAll('VIP ', 'V'),
                     style: const TextStyle(
@@ -114,8 +114,8 @@ class _CashierScreenState extends State<CashierScreen> {
           children: [
             const HubStatusBar(),
             TabBar(
-              labelColor: BulaColors.coffee,
-              indicatorColor: BulaColors.berbere,
+              labelColor: BulaColors.brand,
+              indicatorColor: BulaColors.brandBright,
               tabs: [
                 Tab(
                   icon: const Icon(Icons.receipt_long_rounded),
@@ -311,7 +311,7 @@ class _BillPanelState extends State<_BillPanel> {
             ),
           ] else
             Card(
-              color: const Color(0xFFFFF7E6),
+              color: const Color(0xFFFFF6D6),
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(
@@ -343,7 +343,7 @@ class _BillPanelState extends State<_BillPanel> {
                     const SizedBox(height: 10),
                     Text(
                       context.t('waitingSmsSub'),
-                      style: const TextStyle(color: BulaColors.coffeeSoft),
+                      style: const TextStyle(color: BulaColors.brandSoft),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -542,8 +542,8 @@ class _Reconciliation extends StatelessWidget {
                                     : sum(m, matchedOnly: true) / sum(m),
                                 color: sum(m) == sum(m, matchedOnly: true)
                                     ? BulaColors.green
-                                    : BulaColors.gold,
-                                backgroundColor: BulaColors.sand,
+                                    : BulaColors.accent,
+                                backgroundColor: BulaColors.tint,
                                 minHeight: 6,
                                 borderRadius: BorderRadius.circular(6),
                               ),
@@ -585,12 +585,12 @@ class _Reconciliation extends StatelessWidget {
                           ),
                           MatchState.waiting => Pill(
                             context.t('waiting'),
-                            color: BulaColors.gold,
+                            color: BulaColors.accent,
                             icon: Icons.hourglass_top_rounded,
                           ),
                           MatchState.needsReview => FilledButton(
                             style: FilledButton.styleFrom(
-                              backgroundColor: BulaColors.berbere,
+                              backgroundColor: BulaColors.alert,
                               minimumSize: const Size(0, 38),
                             ),
                             onPressed: () => context.repo.resolvePayment(p.id),

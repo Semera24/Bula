@@ -4,11 +4,13 @@ import '../app/access.dart';
 import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
+import 'staff_shell.dart';
 import 'bula_mark_art.dart';
 
 /// The Bula mark: a coffee bean split like the Ge'ez letter ቡ's stroke.
 /// The Bula mark: a bowl of bula with spiced butter (brand/bula_bowl.svg),
-/// on a rounded tile. [light] is for dark headers: a warm cream tile.
+/// on a rounded tile: shiny Guangut blue, or pale blue when [light] (for
+/// blue headers; the white bowl would vanish on a white tile).
 class BulaMark extends StatelessWidget {
   const BulaMark({super.key, this.size = 36, this.light = false});
   final double size;
@@ -22,7 +24,8 @@ class BulaMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: light ? const Color(0xFFF4E2C2) : BulaColors.coffee,
+        color: light ? BulaColors.tint : null,
+        gradient: light ? null : BulaColors.iconShine,
         borderRadius: BorderRadius.circular(size * 0.26),
       ),
       child: CustomPaint(painter: const _BulaMarkPainter()),
@@ -70,7 +73,7 @@ class BulaWordmark extends StatelessWidget {
           fontSize: 22,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.5,
-          color: light ? Colors.white : BulaColors.coffee,
+          color: light ? Colors.white : BulaColors.brand,
         ),
       ),
     ],
@@ -88,7 +91,7 @@ class LangButton extends StatelessWidget {
       child: OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 38),
-          foregroundColor: light ? Colors.white : BulaColors.coffee,
+          foregroundColor: light ? Colors.white : BulaColors.brand,
           side: BorderSide(
             color: light ? Colors.white38 : const Color(0x33000000),
           ),
@@ -102,7 +105,8 @@ class LangButton extends StatelessWidget {
   }
 }
 
-/// App bar used by every staff screen: mark, title, language, home.
+/// App bar used by every staff screen: menu (phone), mark, title, language,
+/// account.
 PreferredSizeWidget bulaAppBar(
   BuildContext context,
   String title, {
@@ -113,6 +117,10 @@ PreferredSizeWidget bulaAppBar(
   backgroundColor: dark ? BulaColors.kitchenBg : null,
   foregroundColor: dark ? Colors.white : null,
   titleSpacing: 12,
+  leading: _menuButton(context),
+  // Staff tabs have no back button: the footer or sidebar moves between
+  // them.
+  automaticallyImplyLeading: ShellScope.maybeOf(context) == null,
   title: Row(
     children: [
       BulaMark(size: 32, light: dark),
@@ -306,7 +314,7 @@ Color payColor(PayMethod m) => switch (m) {
   PayMethod.cbeBirr => const Color(0xFF6A2C8C),
   PayMethod.cbeTransfer => const Color(0xFF8E4A9E),
   PayMethod.mpesa => const Color(0xFF2E9B48),
-  PayMethod.cash => BulaColors.gold,
+  PayMethod.cash => BulaColors.accent,
 };
 
 /// Offline-first status strip shown on staff screens.
@@ -317,7 +325,7 @@ class HubStatusBar extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    color: dark ? const Color(0xFF241B16) : BulaColors.sand,
+    color: dark ? BulaColors.kitchenCard : BulaColors.tint,
     child: Row(
       children: [
         const Icon(
@@ -332,7 +340,7 @@ class HubStatusBar extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
-              color: dark ? Colors.white70 : BulaColors.coffeeSoft,
+              color: dark ? Colors.white70 : BulaColors.brandSoft,
             ),
           ),
         ),
@@ -369,13 +377,27 @@ void showToast(
       SnackBar(
         content: Row(
           children: [
-            Icon(icon, color: BulaColors.gold),
+            Icon(icon, color: BulaColors.accent),
             const SizedBox(width: 10),
             Expanded(child: Text(text)),
           ],
         ),
       ),
     );
+}
+
+/// The ☰ button that opens the staff menu, on phone staff screens (they
+/// are top-level tabs; screens pushed on top are outside the shell and keep
+/// their back button). Elsewhere the default.
+Widget? _menuButton(BuildContext context) {
+  final open = ShellScope.maybeOf(context)?.openMenu;
+  if (open == null) return null;
+  return IconButton(
+    key: const Key('open-menu'),
+    tooltip: context.t('navMore'),
+    icon: const Icon(Icons.menu_rounded),
+    onPressed: open,
+  );
 }
 
 /// Centers content with a max width on large screens.
@@ -393,7 +415,7 @@ class AccountButton extends StatelessWidget {
           ? IconButton(
               tooltip: context.t('demoHome'),
               icon: const Icon(Icons.apps_rounded),
-              onPressed: () => go('/'),
+              onPressed: () => go('/demo'),
             )
           : const SizedBox(width: 8);
     }
@@ -405,7 +427,7 @@ class AccountButton extends StatelessWidget {
           context.scope.session.signOut();
           go('/login');
         } else {
-          go('/');
+          go('/demo');
         }
       },
       itemBuilder: (_) => [
@@ -477,10 +499,10 @@ class BulaChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = selected ? Colors.white : BulaColors.ink;
     return Material(
-      color: selected ? BulaColors.coffee : Colors.white,
+      color: selected ? BulaColors.brand : Colors.white,
       shape: StadiumBorder(
         side: BorderSide(
-          color: selected ? BulaColors.coffee : const Color(0x1F000000),
+          color: selected ? BulaColors.brand : const Color(0x1F000000),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -495,7 +517,7 @@ class BulaChip extends StatelessWidget {
                 Icon(
                   icon,
                   size: 18,
-                  color: selected ? Colors.white : BulaColors.coffeeSoft,
+                  color: selected ? Colors.white : BulaColors.brandSoft,
                 ),
                 const SizedBox(width: 6),
               ],

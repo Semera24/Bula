@@ -11,6 +11,7 @@ import 'app/access.dart';
 import 'app/scope.dart';
 import 'app/theme.dart';
 import 'demo/demo_store.dart';
+import 'screens/about_screen.dart';
 import 'screens/access_denied_screen.dart';
 import 'screens/admin_web_screen.dart';
 import 'screens/cashier_screen.dart';
@@ -21,9 +22,12 @@ import 'screens/onboarding_screen.dart';
 import 'screens/owner_dashboard_screen.dart';
 import 'screens/pos_screen.dart';
 import 'screens/qr_menu_screen.dart';
+import 'screens/register_screen.dart';
 import 'screens/supplies_screen.dart';
 import 'screens/tips_screen.dart';
 import 'screens/waiter_screen.dart';
+import 'screens/welcome_screen.dart';
+import 'widgets/staff_shell.dart';
 
 void main() => runApp(const BulaPrototype());
 
@@ -62,7 +66,11 @@ class _BulaPrototypeState extends State<BulaPrototype> {
   }
 
   static final Map<String, WidgetBuilder> routes = {
-    '/': (_) => const LauncherScreen(),
+    '/': (_) => const WelcomeScreen(),
+    '/demo': (_) => const LauncherScreen(),
+    '/register': (_) => const RegisterScreen(),
+    '/join': (_) => const JoinScreen(),
+    '/about': (_) => const AboutScreen(),
     '/onboarding': (_) => const OnboardingScreen(),
     '/login': (_) => const LoginScreen(),
     '/waiter': (_) => const WaiterScreen(),
@@ -105,6 +113,11 @@ class _BulaPrototypeState extends State<BulaPrototype> {
                 : repo.staffById(session.staffId!);
             // Route guard (QA-001). Default deny lives in accessFor.
             final WidgetBuilder b = switch (accessFor(path, me)) {
+              // Staff screens get the bottom bar / sidebar. The back office
+              // has its own web layout.
+              RouteAccess.allowed
+                  when routeAccess.containsKey(path) && path != '/admin' =>
+                (c) => StaffShell(route: path, child: routes[path]!(c)),
               RouteAccess.allowed => routes[path]!,
               RouteAccess.needsSignIn => (_) => LoginScreen(
                 next: path == '/' ? null : s.name,

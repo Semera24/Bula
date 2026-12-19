@@ -7,8 +7,18 @@ import '../domain/models.dart';
 /// no demo launcher, no demo accounts list, no `as=` deep-link sign-in.
 const bool kDemoMode = bool.fromEnvironment('BULA_DEMO', defaultValue: true);
 
-/// Routes anyone may open (guest web, sign-in, first-run setup, demo home).
-const Set<String> publicRoutes = {'/', '/login', '/menu', '/onboarding'};
+/// Routes anyone may open: welcome, sign-in, owner sign-up, staff invite,
+/// About, guest web, first-run setup, and (demo builds only) the demo tour.
+const Set<String> publicRoutes = {
+  '/',
+  '/login',
+  '/register',
+  '/join',
+  '/about',
+  '/menu',
+  '/onboarding',
+  '/demo',
+};
 
 /// Staff routes and the roles allowed to open them. Anything not listed here
 /// and not public is denied.
@@ -39,8 +49,8 @@ enum RouteAccess { allowed, needsSignIn, denied }
 
 RouteAccess accessFor(String path, StaffMember? me) {
   if (publicRoutes.contains(path)) {
-    return path == '/' && !kDemoMode
-        ? RouteAccess.needsSignIn
+    return path == '/demo' && !kDemoMode
+        ? RouteAccess.denied
         : RouteAccess.allowed;
   }
   final allowed = routeAccess[path];

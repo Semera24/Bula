@@ -16,7 +16,7 @@ class SuppliesScreen extends StatelessWidget {
       appBar: bulaAppBar(context, context.t('supplies')),
       floatingActionButton: Builder(
         builder: (c) => FloatingActionButton.extended(
-          backgroundColor: BulaColors.berbere,
+          backgroundColor: BulaColors.brand,
           foregroundColor: Colors.white,
           onPressed: () => _addExpense(c),
           icon: const Icon(Icons.add_card_rounded),
@@ -26,8 +26,8 @@ class SuppliesScreen extends StatelessWidget {
       body: Column(
         children: [
           TabBar(
-            labelColor: BulaColors.coffee,
-            indicatorColor: BulaColors.berbere,
+            labelColor: BulaColors.brand,
+            indicatorColor: BulaColors.brandBright,
             tabs: [
               Tab(
                 icon: const Icon(Icons.inventory_2_rounded),
@@ -184,17 +184,17 @@ class _Stock extends StatelessWidget {
                   padding: const EdgeInsets.all(14),
                   margin: const EdgeInsets.only(bottom: 14),
                   decoration: BoxDecoration(
-                    color: BulaColors.berbere.withValues(alpha: 0.08),
+                    color: BulaColors.alert.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: BulaColors.berbere.withValues(alpha: 0.3),
+                      color: BulaColors.alert.withValues(alpha: 0.3),
                     ),
                   ),
                   child: Row(
                     children: [
                       const Icon(
                         Icons.warning_amber_rounded,
-                        color: BulaColors.berbere,
+                        color: BulaColors.alert,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -202,7 +202,7 @@ class _Stock extends StatelessWidget {
                           '${context.t('lowStockAlert')}: ${low.map((s) => context.b(s.name)).join(', ')}',
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: BulaColors.berbere,
+                            color: BulaColors.alert,
                           ),
                         ),
                       ),
@@ -236,7 +236,7 @@ class _Stock extends StatelessWidget {
                                     if (s.low)
                                       Pill(
                                         context.t('low'),
-                                        color: BulaColors.berbere,
+                                        color: BulaColors.alert,
                                       ),
                                   ],
                                 ),
@@ -245,11 +245,11 @@ class _Stock extends StatelessWidget {
                                   value: s.level,
                                   minHeight: 8,
                                   borderRadius: BorderRadius.circular(8),
-                                  backgroundColor: BulaColors.sand,
+                                  backgroundColor: BulaColors.tint,
                                   color: s.low
-                                      ? BulaColors.berbere
+                                      ? BulaColors.alert
                                       : s.level < 0.6
-                                      ? BulaColors.gold
+                                      ? BulaColors.accent
                                       : BulaColors.green,
                                 ),
                                 const SizedBox(height: 4),
@@ -312,7 +312,7 @@ class _Expenses extends StatelessWidget {
                 label: '${context.t('expenses')} · ${context.t('weekSales')}',
                 value: formatBirr(week),
                 icon: Icons.request_quote_rounded,
-                color: BulaColors.berbere,
+                color: BulaColors.alert,
               ),
               const SizedBox(height: 12),
               Card(

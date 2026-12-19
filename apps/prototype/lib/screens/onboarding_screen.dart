@@ -97,7 +97,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             if (wide)
               Container(
                 width: 380,
-                color: BulaColors.coffee,
+                color: BulaColors.brand,
                 padding: const EdgeInsets.all(32),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,7 +120,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const Spacer(),
                     Text(
                       context.t('appTagline'),
-                      style: const TextStyle(color: BulaColors.gold),
+                      style: const TextStyle(color: Colors.white),
                     ),
                   ],
                 ),
@@ -136,10 +136,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const Spacer(),
                         const LangButton(),
                         IconButton(
-                          icon: const Icon(Icons.apps_rounded),
-                          onPressed: () =>
-                              Navigator.of(context)
-                                  .pushNamedAndRemoveUntil('/', (_) => false),
+                          tooltip: context.t('back'),
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            final nav = Navigator.of(context);
+                            if (nav.canPop()) {
+                              nav.pop();
+                            } else {
+                              nav.pushNamedAndRemoveUntil('/', (_) => false);
+                            }
+                          },
                         ),
                       ],
                     ),
@@ -227,7 +233,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       children: [
                         const Icon(
                           Icons.chair_alt_rounded,
-                          color: BulaColors.coffeeSoft,
+                          color: BulaColors.brandSoft,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -363,12 +369,12 @@ class _Progress extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: i <= step ? BulaColors.coffee : BulaColors.sand,
+                  color: i <= step ? BulaColors.brand : BulaColors.tint,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   i < step ? Icons.check_rounded : icons[i],
-                  color: i <= step ? BulaColors.gold : BulaColors.muted,
+                  color: i <= step ? BulaColors.accent : BulaColors.muted,
                 ),
               ),
               const SizedBox(height: 6),

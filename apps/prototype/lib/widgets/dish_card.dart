@@ -54,7 +54,7 @@ class DishCard extends StatelessWidget {
                           if (item.popular)
                             const _Tag(
                               icon: Icons.local_fire_department_rounded,
-                              color: BulaColors.berbere,
+                              color: BulaColors.alert,
                             ),
                           if (item.fasting)
                             const _Tag(
@@ -75,7 +75,7 @@ class DishCard extends StatelessWidget {
                         top: 8,
                         child: CircleAvatar(
                           radius: 15,
-                          backgroundColor: BulaColors.gold,
+                          backgroundColor: BulaColors.accent,
                           child: Text(
                             '$qty',
                             style: const TextStyle(
@@ -128,14 +128,14 @@ class DishCard extends StatelessWidget {
                           child: Text(
                             formatBirr(item.priceSantim),
                             style: const TextStyle(
-                              color: BulaColors.berbere,
+                              color: BulaColors.alert,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                         Container(
                           decoration: BoxDecoration(
-                            color: BulaColors.coffee,
+                            color: BulaColors.brand,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           padding: const EdgeInsets.all(4),

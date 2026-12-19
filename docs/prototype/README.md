@@ -11,9 +11,13 @@ Code: `apps/prototype/`. Screenshots: `docs/prototype/screenshots/`.
 
 | # | Screen | Route | Who uses it |
 |---|---|---|---|
-| 00 | Prototype home (all screens) | `/` | — |
+| 00 | Welcome: staff sign in, register a café, invite code | `/` | Everyone |
+| 00a | Demo tour (all screens; demo builds only) | `/demo` | — |
+| 00b | Register your café (owner sign-up) | `/register` | New owner |
+| 00c | Join with an invite code, choose your PIN | `/join` | New staff |
+| 00d | About (version, Guangut Software, contact) | `/about` | Everyone |
 | 01 | Restaurant setup (4 steps) | `/onboarding` | Owner, first run |
-| 02 | Staff login, 4-digit PIN (demo PIN 1234) | `/login` | All staff |
+| 02 | Staff login, 4-digit PIN | `/login` | All staff |
 | 03 | Waiter tables (areas, my tables, table sheet) | `/waiter` | Waiter |
 | 04 | POS ordering (categories, search, cart, send) | `/pos` | Waiter / cashier |
 | 05 | Kitchen display (New → Preparing → Ready → Served) | `/kitchen` | Kitchen |
@@ -23,6 +27,43 @@ Code: `apps/prototype/`. Screenshots: `docs/prototype/screenshots/`.
 | 09 | Owner dashboard | `/owner` | Owner |
 | 10 | Guest QR menu and ordering (web) | `/menu?table=t7` | Guest's phone |
 | 11 | Owner web administration | `/admin` | Owner, laptop |
+
+## Navigation (phone and tablet)
+
+Every staff screen sits in one frame (`lib/widgets/staff_shell.dart`):
+
+- **Phone** (narrower than 600 dp): the role's main screens in a bottom bar,
+  plus **More**. More (or ☰ in the header) opens a menu with the role's
+  other screens, language, About, demo tour, switch user and sign out.
+- **Tablet**: a blue sidebar with all of that. The ☰ toggle at its top
+  collapses it to icons; the choice is kept while you work.
+
+| Role | Bottom bar | In the menu |
+|---|---|---|
+| Waiter | Tables · New order · Tips | — |
+| Cashier | Payments · Tables · Tips | — |
+| Kitchen | Kitchen · Supplies | — |
+| Owner | Dashboard · Tables · Payments · Kitchen | New order, Tips, Supplies, Back office, Café setup, Guest menu |
+
+The menus only list screens the role may open. The back office (web
+layout) and the guest menu open on top, so Back returns to the app.
+
+## Sign in and sign up
+
+- Staff sign in on a shared device by picking their name and entering their
+  own 4-digit PIN. Five wrong PINs lock that person for 30 s.
+- **Staff never sign up on their own.** The owner (or a manager allowed to
+  manage staff) adds them and gives each a one-time invite code. On
+  `/join` the new staff member enters the code and chooses a PIN that
+  nobody else sees.
+- **Owners register the café** on `/register`: name, mobile number, optional
+  email (for the web dashboard later), café name, city, a PIN, and the
+  terms. Then café setup follows.
+- Prototype: the forms check their input (Ethiopian mobile number, 6-character
+  code without 0/O/1/I/L, PINs that are not easy to guess, matching PINs)
+  but send and save nothing. In the real app, an SMS code confirms the
+  number and the cloud API creates the account (BULA-403). Staff PIN
+  checks stay on the hub (BULA-105).
 
 Add `lang=am` to any route to open it in Amharic, e.g. `/kitchen?lang=am`.
 The language button in every header switches live.

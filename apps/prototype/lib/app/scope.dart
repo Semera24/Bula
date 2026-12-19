@@ -20,6 +20,14 @@ class SessionState extends ChangeNotifier {
   VoidCallback? onLocked;
   Timer? _idle;
 
+  /// Tablet sidebar expanded (true) or icons only; kept across screens.
+  bool sidebarOpen = true;
+
+  void toggleSidebar() {
+    sidebarOpen = !sidebarOpen;
+    notifyListeners();
+  }
+
   void toggleLang() {
     lang = lang == 'en' ? 'am' : 'en';
     notifyListeners();

@@ -13,7 +13,8 @@ import { dirname, join } from 'node:path';
 
 const [browser, svgPath, out] = process.argv.slice(2);
 const svg = readFileSync(svgPath, 'utf8');
-const BG = '#4A2C21';
+// Shiny Guangut blue (BulaColors.shine, D-30).
+const BG = 'linear-gradient(135deg, #0A4F8F 0%, #0B5FA5 55%, #1AA3E0 100%)';
 const PORT = 9334;
 
 // shape: 'round' = rounded square tile, 'bleed' = full square background,

@@ -9,8 +9,8 @@ import '../widgets/common.dart';
 Color tableColor(TableStatus s) => switch (s) {
   TableStatus.free => BulaColors.green,
   TableStatus.seated => BulaColors.blue,
-  TableStatus.ordered => BulaColors.gold,
-  TableStatus.ready => BulaColors.berbere,
+  TableStatus.ordered => BulaColors.accent,
+  TableStatus.ready => BulaColors.alert,
   TableStatus.billRequested => const Color(0xFF8E5BB5),
 };
 
@@ -73,7 +73,7 @@ class _WaiterScreenState extends State<WaiterScreen> {
         subtitle: Text(context.t('waiter')),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: BulaColors.berbere,
+        backgroundColor: BulaColors.brand,
         foregroundColor: Colors.white,
         onPressed: () => Navigator.of(context).pushNamed('/pos'),
         icon: const Icon(Icons.add_rounded),
@@ -91,11 +91,11 @@ class _WaiterScreenState extends State<WaiterScreen> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Card(
                       key: Key('issue-alert-${o.id}'),
-                      color: BulaColors.berbere.withValues(alpha: 0.08),
+                      color: BulaColors.alert.withValues(alpha: 0.08),
                       child: ListTile(
                         leading: const Icon(
                           Icons.report_rounded,
-                          color: BulaColors.berbere,
+                          color: BulaColors.alert,
                         ),
                         title: Text(
                           '${repo.tableById(o.tableId).label} · #${o.number} · ${context.b(l.item.name)}',
@@ -233,7 +233,7 @@ class _ReadyBanner extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [BulaColors.berbere, Color(0xFFE0663F)],
+          colors: [BulaColors.alert, Color(0xFFE0663F)],
         ),
         borderRadius: BorderRadius.circular(18),
       ),
@@ -254,7 +254,7 @@ class _ReadyBanner extends StatelessWidget {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Colors.white,
-              foregroundColor: BulaColors.berbere,
+              foregroundColor: BulaColors.alert,
               minimumSize: const Size(0, 40),
             ),
             onPressed: () {
@@ -373,7 +373,7 @@ class _TableTile extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: BulaColors.cream,
+      backgroundColor: BulaColors.canvas,
       builder: (sheet) {
         final repo = context.repo;
         final viewer = context.me;

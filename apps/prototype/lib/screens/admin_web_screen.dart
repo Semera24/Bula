@@ -75,7 +75,7 @@ class _AdminWebScreenState extends State<AdminWebScreen> {
       _ => _Soon(title: context.t(_nav[section].$1)),
     };
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F1EA),
+      backgroundColor: BulaColors.canvas,
       drawer: wide ? null : Drawer(child: side),
       appBar: wide
           ? null
@@ -121,7 +121,7 @@ class _AdminWebScreenState extends State<AdminWebScreen> {
 
                         Pill(
                           context.t('demoNotice'),
-                          color: BulaColors.gold,
+                          color: BulaColors.accent,
                           icon: Icons.science_rounded,
                         ),
                         const SizedBox(width: 10),
@@ -152,7 +152,7 @@ class _Sidebar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   @override
   Widget build(BuildContext context) => Container(
-    color: BulaColors.coffee,
+    color: BulaColors.brand,
     child: SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,7 +185,7 @@ class _Sidebar extends StatelessWidget {
                           leading: Icon(
                             items[i].$2,
                             color: i == selected
-                                ? BulaColors.gold
+                                ? BulaColors.accent
                                 : Colors.white60,
                           ),
                           title: Text(
@@ -224,14 +224,16 @@ class _Sidebar extends StatelessWidget {
               ],
             ),
           ),
+          // Back to the staff app (the owner's dashboard with its sidebar).
           TextButton.icon(
+            key: const Key('admin-back-to-app'),
             onPressed: () =>
                 Navigator.of(context)
-                    .pushNamedAndRemoveUntil('/', (_) => false),
-            icon: const Icon(Icons.apps_rounded, color: Colors.white54),
-            label: const Text(
-              'Prototype home',
-              style: TextStyle(color: Colors.white54),
+                    .pushNamedAndRemoveUntil('/owner', (_) => false),
+            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white70),
+            label: Text(
+              context.t('navDashboard'),
+              style: const TextStyle(color: Colors.white70),
             ),
           ),
           const SizedBox(height: 10),
@@ -251,11 +253,11 @@ class _MenuAdmin extends StatelessWidget {
         children: [
           for (final c in repo.categories) ...[
             Container(
-              color: BulaColors.sand,
+              color: BulaColors.tint,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               child: Row(
                 children: [
-                  Icon(categoryIcon(c.id), color: BulaColors.coffee, size: 20),
+                  Icon(categoryIcon(c.id), color: BulaColors.brand, size: 20),
                   const SizedBox(width: 8),
                   Text(
                     context.b(c.name),
@@ -471,7 +473,7 @@ class _QrPreview extends CustomPainter {
       );
       canvas.drawRect(
         (o + Offset(2 * cell, 2 * cell)) & Size(3 * cell, 3 * cell),
-        Paint()..color = BulaColors.berbere,
+        Paint()..color = BulaColors.alert,
       );
     }
   }
@@ -546,11 +548,11 @@ class _PaymentsAdmin extends StatelessWidget {
               ),
               MatchState.waiting => Pill(
                 context.t('waiting'),
-                color: BulaColors.gold,
+                color: BulaColors.accent,
               ),
               MatchState.needsReview => Pill(
                 context.t('review'),
-                color: BulaColors.berbere,
+                color: BulaColors.alert,
               ),
             },
           ),
@@ -573,7 +575,7 @@ class _Soon extends StatelessWidget {
           const Icon(
             Icons.construction_rounded,
             size: 48,
-            color: BulaColors.gold,
+            color: BulaColors.accent,
           ),
           const SizedBox(height: 12),
           Text(title, style: Theme.of(context).textTheme.titleLarge),

@@ -2,11 +2,16 @@ import 'package:bula_prototype/app/access.dart';
 import 'package:bula_prototype/app/scope.dart';
 import 'package:bula_prototype/domain/models.dart';
 import 'package:bula_prototype/main.dart';
+import 'package:bula_prototype/screens/kitchen_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 const routes = [
   '/',
+  '/demo',
+  '/register',
+  '/join',
+  '/about',
   '/onboarding',
   '/login',
   '/waiter',
@@ -30,6 +35,17 @@ const roleUser = {
 
 SessionState session(WidgetTester t) =>
     AppScope.of(t.element(find.byType(MaterialApp))).session;
+
+/// The kitchen's first vertical list (lists build only what is on screen;
+/// the tablet sidebar is a list too, so look inside the kitchen screen).
+final vertical = find
+    .descendant(
+      of: find.byType(KitchenScreen),
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    )
+    .first;
 
 NavigatorState nav(WidgetTester t) =>
     t.state<NavigatorState>(find.byType(Navigator).first);
@@ -170,6 +186,8 @@ void main() {
     expect(find.textContaining('Sent to kitchen'), findsOneWidget);
     session(t).signIn('s-tigist');
     await open(t, '/kitchen');
+    // The newest ticket is last in the "New" column (oldest first).
+    await t.scrollUntilVisible(find.text('T1'), 200, scrollable: vertical);
     expect(find.text('T1'), findsWidgets);
   });
 
@@ -231,7 +249,11 @@ void main() {
     );
     session(t).signIn('s-tigist');
     await open(t, '/kitchen');
-    await t.ensureVisible(find.byKey(Key('issue-${o.id}-0')));
+    await t.scrollUntilVisible(
+      find.byKey(Key('issue-${o.id}-0')),
+      200,
+      scrollable: vertical,
+    );
     await t.pumpAndSettle();
     await t.tap(find.byKey(Key('issue-${o.id}-0')));
     await t.pumpAndSettle();

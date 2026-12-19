@@ -67,12 +67,12 @@ class _QrMenuScreenState extends State<QrMenuScreen> {
     final w = MediaQuery.sizeOf(context).width.clamp(0, 640).toDouble();
     final cols = w >= 520 ? 3 : 2;
     return Scaffold(
-      backgroundColor: const Color(0xFFEDE3D5),
+      backgroundColor: BulaColors.tint,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Material(
-            color: BulaColors.cream,
+            color: BulaColors.canvas,
             elevation: MediaQuery.sizeOf(context).width > 640 ? 6 : 0,
             child: placedOrderId != null
                 ? _Placed(
@@ -90,7 +90,7 @@ class _QrMenuScreenState extends State<QrMenuScreen> {
                             pinned: true,
                             delegate: _Pinned(
                               child: Container(
-                                color: BulaColors.cream,
+                                color: BulaColors.canvas,
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 10,
                                 ),
@@ -131,7 +131,7 @@ class _QrMenuScreenState extends State<QrMenuScreen> {
                               padding: const EdgeInsets.all(14),
                               child: FilledButton(
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: BulaColors.berbere,
+                                  backgroundColor: BulaColors.brand,
                                   minimumSize: const Size(0, 60),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(18),
@@ -146,7 +146,7 @@ class _QrMenuScreenState extends State<QrMenuScreen> {
                                       child: Text(
                                         '$count',
                                         style: const TextStyle(
-                                          color: BulaColors.berbere,
+                                          color: BulaColors.alert,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
@@ -174,7 +174,7 @@ class _QrMenuScreenState extends State<QrMenuScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: BulaColors.cream,
+      backgroundColor: BulaColors.canvas,
       constraints: const BoxConstraints(maxWidth: 640),
       builder: (s) => StatefulBuilder(
         builder: (s, set) {
@@ -263,7 +263,7 @@ class _QrMenuScreenState extends State<QrMenuScreen> {
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: BulaColors.berbere,
+                      backgroundColor: BulaColors.brand,
                       minimumSize: const Size(0, 56),
                     ),
                     onPressed: cart.isEmpty
@@ -292,7 +292,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: const BoxDecoration(
       gradient: LinearGradient(
-        colors: [BulaColors.coffee, Color(0xFF7A3F27)],
+        colors: [BulaColors.brand, BulaColors.brandBright],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
@@ -329,7 +329,7 @@ class _Header extends StatelessWidget {
                   children: [
                     Pill(
                       '${context.t('table')} $tableLabel',
-                      color: BulaColors.gold,
+                      color: Colors.white,
                       solid: true,
                       icon: Icons.table_restaurant_rounded,
                     ),
@@ -356,7 +356,7 @@ class _Header extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   context.t('welcomeGuest'),
-                  style: const TextStyle(color: BulaColors.gold),
+                  style: const TextStyle(color: Colors.white),
                 ),
               ],
             ),
@@ -378,8 +378,8 @@ class TibebBand extends CustomPainter {
   const TibebBand();
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = BulaColors.gold);
-    final colors = [BulaColors.berbere, BulaColors.green, BulaColors.coffee];
+    canvas.drawRect(Offset.zero & size, Paint()..color = BulaColors.accent);
+    final colors = [BulaColors.alert, BulaColors.green, BulaColors.brand];
     final h = size.height;
     var i = 0;
     for (double x = 0; x < size.width; x += h) {
@@ -469,8 +469,8 @@ class _Placed extends StatelessWidget {
                           CircleAvatar(
                             radius: 18,
                             backgroundColor: i <= step
-                                ? BulaColors.berbere
-                                : BulaColors.sand,
+                                ? BulaColors.alert
+                                : BulaColors.tint,
                             child: Icon(
                               steps[i].$2,
                               size: 18,
@@ -484,8 +484,8 @@ class _Placed extends StatelessWidget {
                               width: 3,
                               height: 26,
                               color: i < step
-                                  ? BulaColors.berbere
-                                  : BulaColors.sand,
+                                  ? BulaColors.alert
+                                  : BulaColors.tint,
                             ),
                         ],
                       ),

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon ground: the shiny Guangut blue (same stops as
+     BulaColors.shine). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="315"
+        android:startColor="@color/bula_blue_deep"
+        android:centerColor="@color/bula_blue"
+        android:endColor="@color/bula_blue_bright"
+        android:type="linear" />
+</shape>

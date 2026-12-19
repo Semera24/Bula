@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bula brand colours (lib/app/theme.dart BulaColors). QA-005. -->
+<!-- Bula brand colours in Guangut Software's palette (lib/app/theme.dart
+     BulaColors, D-30): shiny blue, yellow, white. -->
 <resources>
-    <color name="bula_coffee">#4A2C21</color>
-    <color name="bula_gold">#E0A43A</color>
-    <color name="bula_cream">#FBF6EE</color>
+    <color name="bula_blue">#0B5FA5</color>
+    <color name="bula_blue_bright">#1AA3E0</color>
+    <color name="bula_blue_deep">#0A4F8F</color>
+    <color name="bula_yellow">#FFC20E</color>
+    <color name="bula_white">#F4F8FC</color>
 </resources>

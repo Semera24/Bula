@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Branded cold-start splash (Android 8-11): roasted-brown ground, Bula bowl mark. -->
+<!-- Branded cold-start splash (Android 8-11): shiny blue ground, Bula bowl mark. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/bula_coffee" />
+    <item android:drawable="@color/bula_blue" />
     <item
         android:width="144dp"
         android:height="144dp"

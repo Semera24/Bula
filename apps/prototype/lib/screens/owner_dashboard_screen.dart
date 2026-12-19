@@ -56,13 +56,13 @@ class OwnerOverview extends StatelessWidget {
         label: context.t('avgTicket'),
         value: formatBirr(sales ~/ orderCount),
         icon: Icons.local_dining_rounded,
-        color: BulaColors.gold,
+        color: BulaColors.accent,
       ),
       KpiCard(
         label: context.t('tipsToday'),
         value: formatBirr(tips),
         icon: Icons.volunteer_activism_rounded,
-        color: BulaColors.berbere,
+        color: BulaColors.alert,
       ),
     ];
     final chart = Card(
@@ -325,10 +325,10 @@ class _Alerts extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const CircleAvatar(
-                  backgroundColor: Color(0x1FC8452D),
+                  backgroundColor: Color(0x1FD9433B),
                   child: Icon(
                     Icons.sms_failed_rounded,
-                    color: BulaColors.berbere,
+                    color: BulaColors.alert,
                   ),
                 ),
                 title: Text(
@@ -344,10 +344,10 @@ class _Alerts extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const CircleAvatar(
-                  backgroundColor: Color(0x1FE0A43A),
+                  backgroundColor: Color(0x2EFFC20E),
                   child: Icon(
                     Icons.inventory_2_rounded,
-                    color: BulaColors.gold,
+                    color: BulaColors.accent,
                   ),
                 ),
                 title: Text(

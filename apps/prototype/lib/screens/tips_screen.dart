@@ -39,7 +39,7 @@ class TipsScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [BulaColors.coffee, Color(0xFF6B3A26)],
+                      colors: [BulaColors.brand, BulaColors.brandBright],
                     ),
                     borderRadius: BorderRadius.circular(22),
                   ),
@@ -65,14 +65,14 @@ class TipsScreen extends StatelessWidget {
                             const SizedBox(height: 6),
                             Text(
                               '${context.t('cash')} ${formatBirr(cash)} · ${context.t('digital')} ${formatBirr(total - cash)}',
-                              style: const TextStyle(color: BulaColors.gold),
+                              style: const TextStyle(color: Colors.white),
                             ),
                           ],
                         ),
                       ),
                       const Icon(
                         Icons.volunteer_activism_rounded,
-                        color: BulaColors.gold,
+                        color: BulaColors.accent,
                         size: 54,
                       ),
                     ],
@@ -155,7 +155,7 @@ class TipsScreen extends StatelessWidget {
                                     flex: t.cashSantim + 1,
                                     child: Container(
                                       height: 8,
-                                      color: BulaColors.gold,
+                                      color: BulaColors.accent,
                                     ),
                                   ),
                                   Expanded(
@@ -169,7 +169,7 @@ class TipsScreen extends StatelessWidget {
                                     flex: max - t.totalSantim + 1,
                                     child: Container(
                                       height: 8,
-                                      color: BulaColors.sand,
+                                      color: BulaColors.tint,
                                     ),
                                   ),
                                 ],

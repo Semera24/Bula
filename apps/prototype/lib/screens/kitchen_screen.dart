@@ -18,7 +18,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
   static const _cols = [
     (OrderStatus.newOrder, 'kNew', BulaColors.blue),
-    (OrderStatus.preparing, 'kPreparing', BulaColors.gold),
+    (OrderStatus.preparing, 'kPreparing', BulaColors.accent),
     (OrderStatus.ready, 'kReady', BulaColors.green),
   ];
 
@@ -52,7 +52,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                 style: SegmentedButton.styleFrom(
                   foregroundColor: Colors.white70,
                   selectedForegroundColor: BulaColors.ink,
-                  selectedBackgroundColor: BulaColors.gold,
+                  selectedBackgroundColor: BulaColors.accent,
                   side: const BorderSide(color: Colors.white24),
                 ),
                 segments: [
@@ -170,7 +170,7 @@ class _Ticket extends StatelessWidget {
         color: BulaColors.kitchenCard,
         borderRadius: BorderRadius.circular(16),
         border: Border(
-          top: BorderSide(color: late ? BulaColors.berbere : color, width: 4),
+          top: BorderSide(color: late ? BulaColors.alert : color, width: 4),
         ),
       ),
       child: Padding(
@@ -197,19 +197,23 @@ class _Ticket extends StatelessWidget {
                 Icon(
                   Icons.timer_outlined,
                   size: 18,
-                  color: late ? BulaColors.berbere : Colors.white60,
+                  color: late ? BulaColors.alert : Colors.white60,
                 ),
                 Text(
                   ' ${order.minutesAgo} ${context.t('minAgo')}',
                   style: TextStyle(
-                    color: late ? BulaColors.berbere : Colors.white70,
+                    color: late ? BulaColors.alert : Colors.white70,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
-            Row(
+            // Wraps on narrow tickets (three columns beside the sidebar).
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (w != null)
                   Text(
@@ -217,10 +221,9 @@ class _Ticket extends StatelessWidget {
                     style: const TextStyle(color: Colors.white54, fontSize: 13),
                   ),
                 if (order.fromGuestQr) ...[
-                  const SizedBox(width: 8),
                   Pill(
                     context.t('guestQr'),
-                    color: BulaColors.gold,
+                    color: BulaColors.accent,
                     icon: Icons.qr_code_rounded,
                   ),
                 ],
@@ -284,7 +287,7 @@ class _Ticket extends StatelessWidget {
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Pill(
                                   context.t('issue_${l.issue!.name}'),
-                                  color: BulaColors.berbere,
+                                  color: BulaColors.alert,
                                   icon: Icons.report_rounded,
                                 ),
                               ),

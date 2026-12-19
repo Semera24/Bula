@@ -78,7 +78,7 @@ const _matrix = <(String, String, List<String>)>[
 
 Color _cellColor(String v) => switch (v) {
   'Y' => BulaColors.green,
-  'D' => BulaColors.gold,
+  'D' => BulaColors.accent,
   'O' => BulaColors.blue,
   _ => BulaColors.muted,
 };
@@ -147,7 +147,7 @@ class DevicesAdmin extends StatelessWidget {
     children: [
       _Notice(
         icon: Icons.info_outline_rounded,
-        color: BulaColors.gold,
+        color: BulaColors.accent,
         text: context.t('devicesNotBuilt'),
       ),
       const SizedBox(height: 12),
@@ -172,7 +172,7 @@ class DevicesAdmin extends StatelessWidget {
               ])
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(icon, color: BulaColors.coffeeSoft),
+                  leading: Icon(icon, color: BulaColors.brandSoft),
                   title: Text(context.t(k)),
                 ),
               const SizedBox(height: 8),
@@ -208,7 +208,7 @@ class BackupAdmin extends StatelessWidget {
     children: [
       _Notice(
         icon: Icons.warning_amber_rounded,
-        color: BulaColors.berbere,
+        color: BulaColors.alert,
         text: context.t('backupNever'),
         key: const Key('backup-never'),
       ),
@@ -233,7 +233,7 @@ class BackupAdmin extends StatelessWidget {
                         v,
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: BulaColors.berbere,
+                          color: BulaColors.alert,
                         ),
                       ),
                     ],
@@ -342,7 +342,7 @@ class _TaxSettingsAdminState extends State<TaxSettingsAdmin> {
       children: [
         _Notice(
           icon: Icons.receipt_long_rounded,
-          color: BulaColors.gold,
+          color: BulaColors.accent,
           text: context.t('notFiscalLong'),
         ),
         const SizedBox(height: 16),
@@ -402,10 +402,7 @@ class _TaxSettingsAdminState extends State<TaxSettingsAdmin> {
                   title: Text(context.t('pricesIncludeVat')),
                 ),
                 if (error != null)
-                  Text(
-                    error!,
-                    style: const TextStyle(color: BulaColors.berbere),
-                  ),
+                  Text(error!, style: const TextStyle(color: BulaColors.alert)),
                 const SizedBox(height: 8),
                 Text(
                   context.t('appliesNewOrders'),

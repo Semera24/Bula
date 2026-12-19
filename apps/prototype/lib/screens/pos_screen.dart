@@ -178,7 +178,7 @@ class _PosScreenState extends State<PosScreen> {
                 context: context,
                 isScrollControlled: true,
                 showDragHandle: true,
-                backgroundColor: BulaColors.cream,
+                backgroundColor: BulaColors.canvas,
                 builder: (_) => StatefulBuilder(
                   builder: (sheetCtx, setSheet) => SizedBox(
                     height: MediaQuery.sizeOf(context).height * 0.75,
@@ -222,7 +222,7 @@ class _TablePicker extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: BulaColors.coffee,
+        color: BulaColors.brand,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -230,7 +230,7 @@ class _TablePicker extends StatelessWidget {
         children: [
           const Icon(
             Icons.table_restaurant_rounded,
-            color: BulaColors.gold,
+            color: BulaColors.accent,
             size: 18,
           ),
           const SizedBox(width: 6),
@@ -301,7 +301,7 @@ class _CartPanel extends StatelessWidget {
                         const Icon(
                           Icons.touch_app_rounded,
                           size: 46,
-                          color: BulaColors.sand,
+                          color: BulaColors.tint,
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -375,7 +375,7 @@ class _CartPanel extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            decoration: const BoxDecoration(color: BulaColors.cream),
+            decoration: const BoxDecoration(color: BulaColors.canvas),
             child: Column(
               children: [
                 _Line(context.t('subtotal'), formatBirr(sub)),
@@ -415,7 +415,7 @@ class _CartPanel extends StatelessWidget {
                   width: double.infinity,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: BulaColors.berbere,
+                      backgroundColor: BulaColors.brand,
                     ),
                     onPressed: cart.isEmpty ? null : onSend,
                     icon: const Icon(Icons.send_rounded),
@@ -454,7 +454,7 @@ class _QtyButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-    color: BulaColors.sand,
+    color: BulaColors.tint,
     borderRadius: BorderRadius.circular(10),
     child: InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -484,7 +484,7 @@ class _PhoneCartBar extends StatelessWidget {
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
       decoration: BoxDecoration(
-        color: BulaColors.coffee,
+        color: BulaColors.brand,
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [
           BoxShadow(
@@ -502,7 +502,7 @@ class _PhoneCartBar extends StatelessWidget {
               children: [
                 CircleAvatar(
                   radius: 16,
-                  backgroundColor: BulaColors.gold,
+                  backgroundColor: BulaColors.accent,
                   child: Text(
                     '$count',
                     style: const TextStyle(
@@ -527,7 +527,7 @@ class _PhoneCartBar extends StatelessWidget {
           const Spacer(),
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: BulaColors.berbere,
+              backgroundColor: BulaColors.brand,
               minimumSize: const Size(0, 44),
             ),
             onPressed: onSend,
