@@ -167,7 +167,11 @@ class DeviceRecord {
     required this.role,
     required this.tokenHash,
     this.revoked = false,
+    this.label,
   });
+
+  /// Human name shown to the owner ("Kitchen tablet"); defaults to [id].
+  final String? label;
 
   final String id;
   final String tenantId;
@@ -182,6 +186,7 @@ class DeviceRecord {
     'branch_id': branchId,
     'role': role.name,
     'token_hash': tokenHash,
+    if (label != null) 'label': label,
   };
 
   static DeviceRecord fromJson(Map<String, Object?> j) => DeviceRecord(
@@ -190,6 +195,7 @@ class DeviceRecord {
     branchId: j['branch_id']! as String,
     role: DeviceRole.values.byName(j['role']! as String),
     tokenHash: j['token_hash']! as String,
+    label: j['label'] as String?,
   );
 }
 
@@ -199,7 +205,11 @@ class ActorRecord {
     required this.tenantId,
     required this.roles,
     this.delegations = const {},
+    this.name,
   });
+
+  /// Display name; defaults to [id].
+  final String? name;
 
   final String id;
   final String tenantId;
@@ -213,6 +223,7 @@ class ActorRecord {
     'tenant_id': tenantId,
     'roles': [for (final r in roles) r.name],
     'delegations': [for (final p in delegations) p.name],
+    if (name != null) 'name': name,
   };
 
   /// Old journals have no `delegations` key: that means none.
@@ -227,6 +238,7 @@ class ActorRecord {
       for (final p in (j['delegations'] as List<Object?>? ?? const []))
         Perm.values.byName(p! as String),
     },
+    name: j['name'] as String?,
   );
 }
 

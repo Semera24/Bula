@@ -2,6 +2,19 @@
 
 Status: 2026-12-20. Built and tested on both sides: the hub on SQLite, and the cloud on a local PostgreSQL 17 (schema, ingest, row-level security and constraints). Not yet on a Zergaw server: see "Not yet proven".
 
+## One database or two? (owner question, 2026-12-20)
+
+**One database design, two live copies, kept the same by sync.** Not two different databases.
+
+| Copy | Where | Engine | Used by | Why it exists |
+|---|---|---|---|---|
+| Café copy | the hub phone in the café | SQLite (encrypted) | the staff phones (waiter, cashier, kitchen) over the café Wi-Fi | the café keeps taking orders and payments when the internet is down |
+| Cloud copy | the Zergaw Cloud Server | PostgreSQL | the web apps (owner dashboard, guest QR menu) through the cloud API | the owner sees the café from anywhere; guests use the QR menu |
+
+Both copies have the same tables and columns, generated from one file (`schema.dart`). The hub sends every change as an event; the cloud applies it with the same Dart code, so the rows end up identical (tests compare them table by table). `bula_dev` in pgAdmin is the cloud copy on this laptop. The café copy is a file on the hub phone, not in pgAdmin.
+
+A staff phone does not talk to the cloud directly: if it did, an internet outage would stop the café. The web apps do not talk to the hub directly: the hub is inside the café's Wi-Fi and is not reachable from the internet.
+
 ## The decision in one paragraph
 
 The café hub keeps working offline on **SQLite** (encrypted, D-25). The cloud, on a **Zergaw Cloud Server** in Ethiopia, uses **PostgreSQL** (already chosen in D-04). Both databases get their business tables from **one definition**, `packages/hub_core/lib/src/schema.dart`. The hub sends its **events** to the cloud. The cloud applies them with **the same Dart rules** the hub used, so a payment, order or menu row has the same table, columns, keys and values in both places. The web apps (owner dashboard, guest QR menu) read the cloud copy.
@@ -17,8 +30,8 @@ The café hub keeps working offline on **SQLite** (encrypted, D-25). The cloud, 
 | Piece | File | Used by |
 |---|---|---|
 | Table definition (columns, types, checks, keys, indexes) | `lib/src/schema.dart` | hub migration v2, cloud SQL |
-| Hub SQL (review copy) | `db/sqlite/hub_v2_domain.sql` (generated) | hub |
-| Cloud SQL | `db/postgres/0001_bula_cloud.sql` (generated) | cloud |
+| Hub SQL (review copy) | `db/sqlite/hub_v2_domain.sql`, `hub_v3_staff_rbac.sql` (generated) | hub |
+| Cloud SQL | `db/postgres/0001_bula_cloud.sql`, `0002_staff_rbac.sql` (generated) | cloud |
 | Business commands and checks | `lib/src/domain_commands.dart` | hub (cloud for guest QR later) |
 | Event → entity state → rows | `lib/src/domain.dart` | hub SQLite, hub memory, cloud ingest |
 | Money (santim, basis points, VAT included/added) | `lib/src/money.dart` | hub, cloud, apps |
@@ -40,6 +53,27 @@ Every row has `tenant_id, branch_id, id` first and `revision, last_seq, updated_
 | `customer_order` | number, status, tax snapshot, subtotal/service/VAT/total in santim | totals computed by the hub from its menu; device prices ignored |
 | `order_line` | item, name and price as ordered, qty, `ready_qty`, issue | `ready_qty <= qty` |
 | `payment` | method, `amount_santim`, `tip_santim`, reference, recorded/voided | reference required except cash; one recorded payment per (method, reference); no overpaying the open balance; void needs approval and a reason |
+
+## Staff, devices and permissions (domain schema v2)
+
+Added 2026-12-20 (hub migration v3, cloud `0002_staff_rbac.sql`). Before this, staff and devices lived only in the hub's journal, so they were not in the database. Now they are events like everything else and appear in both copies:
+
+| Table | Holds | Notable rules |
+|---|---|---|
+| `staff_member` | name, active | genesis staff are written at hub setup; `staff.enroll` adds staff (with no roles); `staff.update` renames or deactivates; you cannot deactivate yourself; an inactive member is refused every command |
+| `staff_role` | one row per staff member and role (owner, manager, cashier, waiter, kitchen), `granted` true/false | set by `staff.set_roles`; unique (staff, role) |
+| `staff_delegation` | one row per staff member and permission, `granted` | extra single permissions on top of roles |
+| `device` | label, role (pos, kitchen, paymentPhone, …), revoked | `device.revoke`; revoked devices are refused |
+| `rbac_grant` | role × permission → `allow` or `own` (only their own tables/orders) | reference table, the same for every café, generated from `rbacMatrix` in `authz.dart`; the API role cannot change it |
+| `device_ceiling` | device role × permission it may ever do | reference table from `deviceCeiling` in `authz.dart` |
+
+The rules themselves stay in Dart (`authz.dart`), so the hub and the cloud decide the same way; the two reference tables are a readable copy for reports and pgAdmin, and a test fails if they drift from the code.
+
+Not in the database, on purpose:
+
+- **PINs.** Staff PIN verifiers stay on the hub only (BULA-105), never synced to the cloud.
+- **Web sign-in accounts** (owner email/phone, password, two-step code) come with the cloud API (BULA-403). They will link to `staff_member`.
+- **The audit log** (who tried what, allowed or refused) is in the hub journal; its cloud table comes with the cloud API.
 
 Money columns are integer santim in both databases (`INTEGER` / `BIGINT`, `CHECK >= 0`). There is no NUMERIC, REAL or FLOAT anywhere; a test enforces this.
 
@@ -110,14 +144,15 @@ Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the othe
   - PostgreSQL refuses negative santim, unknown methods, a cash payment that carries a reference, `ready_qty > qty`, a visit marked open that still has a close time, VAT above 100 % and dangling foreign keys.
 
   It found one real bug: JSONB reorders keys, so a resent event looked like a conflict. Events are now compared as canonical JSON.
-- `scripts/check.ps1`: all passed 2026-12-20 (hub_core 102 on the journal, 100 + 2 skipped on SQLite, both including the PostgreSQL tests; prototype 27; staff 1).
+- Staff and RBAC (2026-12-20): enrol, grant roles, deactivate, inactive staff refused; staff, role, device and RBAC rows checked in SQLite; the reference tables match the Dart matrix; sync and PostgreSQL parity cover the new tables.
+- `scripts/check.ps1`: all passed 2026-12-20 (hub_core 106 on the journal, 104 + 2 skipped on SQLite, both including the PostgreSQL tests; prototype 27; staff 1).
 
 ## Local PostgreSQL (development laptop)
 
 - PostgreSQL 17 with pgAdmin 4 (EDB installer from winget's `PostgreSQL.PostgreSQL.17` entry, SHA-256 checked). It listens on **localhost only**, port 5432.
 - The credentials are in `.env.postgres-dev` at the repo root. The file is ignored by Git and its values are never written into docs or chat. pgAdmin 4: add a server with host `localhost`, port `5432`, user `postgres` and the `PGPASSWORD` from that file.
 - `test/postgres_test.dart` runs when that file and `psql` exist; otherwise it skips. In a throwaway database `bula_test` it:
-  - applies `db/postgres/0001_bula_cloud.sql`;
+  - applies `db/postgres/0001_bula_cloud.sql` and `0002_staff_rbac.sql`;
   - creates the non-owner role `bula_api` (no superuser, no RLS bypass);
   - runs the cloud ingest through psql;
   - compares every business table with the hub's SQLite rows;
@@ -125,8 +160,9 @@ Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the othe
   - checks that PostgreSQL's own constraints refuse bad money and states.
 - The cloud ingest is async (`SyncDb` returns futures), as a real PostgreSQL driver is.
 - `dart run tool/pg_seed_dev.dart` (from `packages/hub_core`) rebuilds the browsable database `bula_dev`:
-  - the cloud schema;
+  - the cloud schema (20 tables);
   - two demo tenants;
+  - the demo staff (Selamawit Haile owner, Dawit Tesfaye manager, Meron Girma cashier, Abebe Kebede and Hirut Alemu waiters, Tigist Bekele kitchen), three devices and the permission matrix;
   - one demo café's day, run on a real hub and synced through the cloud ingest. One visit is closed and paid. Another is open, with its order in the kitchen and partly paid in cash.
 
 ## Not yet proven

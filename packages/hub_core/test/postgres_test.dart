@@ -11,7 +11,18 @@ import 'support/cafe.dart';
 import 'support/psql.dart';
 
 const testDb = 'bula_test';
-const schemaFile = '../../db/postgres/0001_bula_cloud.sql';
+const schemaFiles = [
+  '../../db/postgres/0001_bula_cloud.sql',
+  '../../db/postgres/0002_staff_rbac.sql',
+];
+
+/// Every tenant table, for TRUNCATE between tests.
+final tenantTables = [
+  'branch_hub',
+  'sync_event',
+  'sync_entity',
+  for (final t in domainTables.reversed) t.name,
+].join(', ');
 
 void main() {
   final env = PgEnv.load();
@@ -35,10 +46,13 @@ void main() {
       db: 'postgres',
     );
     await admin("ALTER ROLE $user PASSWORD '$pw'", db: 'postgres');
-    await env.run(database: testDb, file: schemaFile);
+    for (final f in schemaFiles) {
+      await env.run(database: testDb, file: f);
+    }
     await admin(
       'GRANT USAGE ON SCHEMA public TO $user; '
-      'GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO $user',
+      'GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO $user; '
+      'REVOKE INSERT, UPDATE ON rbac_grant, device_ceiling FROM $user',
     );
     await admin(
       "INSERT INTO tenant (id, name, status) VALUES "
@@ -54,7 +68,12 @@ void main() {
       "'public'::regnamespace AND NOT (relrowsecurity AND relforcerowsecurity) "
       "ORDER BY relname",
     );
-    expect(out.trim().split(RegExp(r'\r?\n')), ['schema_version', 'tenant']);
+    expect(out.trim().split(RegExp(r'\r?\n')), [
+      'device_ceiling',
+      'rbac_grant',
+      'schema_version',
+      'tenant',
+    ]);
     final v = await admin('SELECT domain_version FROM schema_version');
     expect(v.trim(), '$domainSchemaVersion');
   });
@@ -66,11 +85,7 @@ void main() {
     late CloudIngest cloud;
 
     setUp(() async {
-      await admin(
-        'TRUNCATE branch_hub, sync_event, sync_entity, payment, order_line, '
-        'customer_order, visit, tax_setting, dining_table, menu_item, '
-        'menu_category',
-      );
+      await admin('TRUNCATE $tenantTables');
       dir = Directory.systemTemp.createTempSync('bula_pg_');
       cafe = Cafe(dir, sqlite: true)..setUp();
       runCafeFlow(cafe);
@@ -152,11 +167,7 @@ void main() {
       final count = await admin('SELECT count(*) FROM sync_event');
       expect(int.parse(count.trim()), events.length);
 
-      await admin(
-        'TRUNCATE branch_hub, sync_event, sync_entity, payment, '
-        'order_line, customer_order, visit, tax_setting, dining_table, '
-        'menu_item, menu_category',
-      );
+      await admin('TRUNCATE $tenantTables');
       await cloud.registerHub(
         tenantId: tenant,
         branchId: branch,

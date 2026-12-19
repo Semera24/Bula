@@ -86,3 +86,11 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Prototype: analyze clean, 27 tests pass. Release APK 49.7 MB, SHA-256 a540590c…8ada5, installed on the A36; the new mark was checked on the A36 start screen and the web sign-in page.
 - `bula_dev` PostgreSQL database seeded for pgAdmin (`tool/pg_seed_dev.dart`).
 - Local commit only; not pushed.
+
+## 2026-12-20 — staff, devices and RBAC in the database (D-29)
+- Owner asked where the user and RBAC tables are, and whether web and mobile share one database. Answer: one schema, two copies kept equal by sync (hub SQLite for the café, cloud PostgreSQL for the web apps).
+- Domain schema v2: `staff_member`, `staff_role`, `staff_delegation`, `device`, and reference tables `rbac_grant`, `device_ceiling` (hub migration v3, `db/postgres/0002_staff_rbac.sql`, row-level security on the tenant tables).
+- Genesis staff and devices are now system events; new commands `staff.enroll`, `staff.update`; inactive staff refused.
+- Found and fixed: an owner could not grant a role it does not itself hold (for example waiter), so a new waiter could not be set up. An owner may now grant any role; managers are still capped at their own roles.
+- `bula_dev` reseeded: 20 tables, the six demo staff by name, three devices, 56 permission grants.
+- Tests: hub_core 106 (journal) and 104 + 2 skipped (SQLite), both including PostgreSQL; `scripts/check.ps1` all passed. Local commit only; not pushed.

@@ -344,7 +344,8 @@ class Hub {
       journal.close();
       rethrow;
     }
-    final hub = Hub._(hubId, tenantId, branchId, writerGeneration, journal);
+    final hub = Hub._(hubId, tenantId, branchId, writerGeneration, journal)
+      .._clock = clock;
     if (records.isEmpty) {
       journal.append({
         'k': 'genesis',
@@ -361,6 +362,7 @@ class Hub {
       for (final a in actors) {
         hub._actors[a.id] = a;
       }
+      hub._seedRegistry(devices, actors);
     } else {
       try {
         hub._replay(records);
@@ -388,6 +390,64 @@ class Hub {
     _journal.append({'k': 'boot', 'at': startedAt.toIso8601String()});
     _bootCount++;
     _ready = true;
+  }
+
+  /// Records the genesis devices and staff as events, so they become rows
+  /// in the `device` and `staff_*` tables and reach the cloud by sync.
+  void _seedRegistry(List<DeviceRecord> devices, List<ActorRecord> actors) {
+    final ids = {for (final d in devices) d.id};
+    for (final a in actors) {
+      if (ids.contains(a.id)) {
+        throw ArgumentError('id ${a.id} is both a device and a staff member');
+      }
+    }
+    for (final d in devices) {
+      _commitSystem('device.paired', d.id, {
+        'label': d.label ?? d.id,
+        'role': d.role.name,
+        'revoked': d.revoked,
+      });
+    }
+    for (final a in actors) {
+      _commitSystem('staff.enrolled', a.id, {
+        'name': a.name ?? a.id,
+        'active': true,
+        'roles': [for (final r in a.roles) r.name],
+        'delegations': [for (final p in a.delegations) p.name],
+      });
+    }
+  }
+
+  /// Commits an event the hub makes itself (no device command).
+  void _commitSystem(String type, String entityId, Map<String, Object?> data) {
+    final now = _clock().toUtc().toIso8601String();
+    final event = HubEvent(
+      writerGeneration: writerGeneration,
+      seq: _seq + 1,
+      type: type,
+      entityId: entityId,
+      revision: (_entities[entityId]?.revision ?? 0) + 1,
+      data: data,
+      committedAt: now,
+    );
+    final result = CommandResult(
+      status: CommandStatus.ok,
+      seq: event.seq,
+      writerGeneration: writerGeneration,
+      revision: event.revision,
+      serverTime: now,
+    );
+    final commandId = 'system:$type:$entityId:${event.revision}';
+    _journal.append({
+      'k': 'cmd',
+      'command_id': commandId,
+      'binding': 'system',
+      'result': result.toJson(),
+      'event': event.toJson(),
+    });
+    _commands[commandId] = _StoredCommand('system', result);
+    _applyEvent(event);
+    _events.add(event);
   }
 
   void _addDevice(DeviceRecord d) {
@@ -427,7 +487,8 @@ class Hub {
           );
           final event = HubEvent.fromJson(r['event']! as Map<String, Object?>);
           _applyEvent(event);
-          _committedCommands++;
+          // Device commands only; hub-made (genesis) events are not counted.
+          if (r['binding'] != 'system') _committedCommands++;
         case 'audit':
           // Denials: kept for the audit view, never change state or seq.
           _keepAuditEntry(
@@ -477,6 +538,9 @@ class Hub {
       return deny(CommandStatus.forbidden, 'unknown_command_or_action');
     }
     final actor = _actors[cmd.actorUserId];
+    if (actor != null && _entities[actor.id]?.state['active'] == false) {
+      return deny(CommandStatus.forbidden, 'staff_inactive');
+    }
     final entity = _entities[cmd.entityId];
     // Resource owner for O (own only) grants: a new order is created by and
     // attributed to the sender; a status change is on the submitter's order.
@@ -610,6 +674,9 @@ class Hub {
         if (target is! String || !_devicesById.containsKey(target)) {
           return (null, null, invalid('unknown device'));
         }
+        if (target != cmd.entityId) {
+          return (null, null, invalid('entity_id must be the device_id'));
+        }
         return ('device.revoked', {'device_id': target}, null);
       case 'staff.set_roles':
         // Shape and ceiling were checked before the idempotency lookup.
@@ -677,8 +744,8 @@ class Hub {
 
   /// Ceiling rules for `staff.set_roles`, on top of [Perm.manageStaff]:
   /// nobody changes their own roles; nobody newly grants a role or delegation
-  /// they do not hold themselves; only an owner grants owner or changes an
-  /// owner. Returns (denial reason, invalid result).
+  /// they do not hold themselves (an owner may grant any role); only an
+  /// owner grants owner or changes an owner. Returns (denial reason, invalid result).
   (String?, CommandResult?) _checkSetRoles(
     CommandEnvelope cmd,
     ActorRecord granter,
@@ -724,8 +791,11 @@ class Hub {
       return ('only_owner_changes_owner', null);
     }
     // Only what is newly granted is checked against the ceiling: keeping or
-    // removing an existing role or delegation is not a grant.
-    if (!granter.roles.containsAll(roles.difference(target.roles))) {
+    // removing an existing role or delegation is not a grant. The owner sits
+    // above every role, so an owner may grant any of them (that is how a
+    // café owner enrols a new waiter or cashier).
+    if (!granter.roles.contains(StaffRole.owner) &&
+        !granter.roles.containsAll(roles.difference(target.roles))) {
       return ('role_above_ceiling', null);
     }
     for (final p in delegations.difference(target.delegations)) {
@@ -770,6 +840,15 @@ class Hub {
           'tenant_id': old.tenantId,
           'roles': e.data['roles'],
           'delegations': e.data['delegations'],
+          'name': ?old.name,
+        });
+      case 'staff.enrolled':
+        _actors[e.entityId] ??= ActorRecord.fromJson({
+          'id': e.entityId,
+          'tenant_id': tenantId,
+          'roles': e.data['roles'],
+          'delegations': e.data['delegations'],
+          'name': e.data['name'],
         });
     }
     if (isDomainEvent(e.type)) {
@@ -794,6 +873,10 @@ class Hub {
         ),
       )
       .toString();
+
+  /// Current revision of an entity (0 when it does not exist): what a
+  /// device sends as `expected_revision` to change it.
+  int revisionOf(String entityId) => _entities[entityId]?.revision ?? 0;
 
   /// Events after [afterSeq] for catch-up, or null when they are no longer
   /// in memory (client must re-snapshot).

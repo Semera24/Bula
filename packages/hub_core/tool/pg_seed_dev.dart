@@ -23,7 +23,12 @@ Future<void> main() async {
 
   await admin('DROP DATABASE IF EXISTS $devDb WITH (FORCE)', db: 'postgres');
   await admin('CREATE DATABASE $devDb', db: 'postgres');
-  await env.run(database: devDb, file: '../../db/postgres/0001_bula_cloud.sql');
+  for (final f in [
+    '../../db/postgres/0001_bula_cloud.sql',
+    '../../db/postgres/0002_staff_rbac.sql',
+  ]) {
+    await env.run(database: devDb, file: f);
+  }
   final user = env.values['BULA_API_USER']!;
   final pw = env.values['BULA_API_PASSWORD']!.replaceAll("'", "''");
   await admin(
@@ -35,7 +40,9 @@ Future<void> main() async {
   await admin("ALTER ROLE $user PASSWORD '$pw'", db: 'postgres');
   await admin(
     'GRANT USAGE ON SCHEMA public TO $user; '
-    'GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO $user',
+    'GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO $user; '
+    // The RBAC reference is read-only for the API.
+    'REVOKE INSERT, UPDATE ON rbac_grant, device_ceiling FROM $user',
   );
   await admin(
     "INSERT INTO tenant (id, name, status) VALUES "
@@ -97,6 +104,9 @@ Future<void> main() async {
   stdout.writeln('ingest: ${r.status.name}, events up to seq ${r.receivedSeq}');
   stdout.write(
     await admin(
+      "SELECT 'staff', count(*) FROM staff_member UNION ALL "
+      "SELECT 'devices', count(*) FROM device UNION ALL "
+      "SELECT 'rbac grants', count(*) FROM rbac_grant UNION ALL "
       "SELECT 'orders', count(*) FROM customer_order UNION ALL "
       "SELECT 'payments', count(*) FROM payment UNION ALL "
       "SELECT 'events', count(*) FROM sync_event",

@@ -30,6 +30,13 @@ void main() {
     }
   });
 
+  /// Events the hub writes at creation: one per genesis device and staff
+  /// member (`device.paired`, `staff.enrolled`).
+  final seeded = spikeDevices(secret).length + spikeActors.length;
+  const userEvents =
+      "SELECT count(*) n FROM event "
+      "WHERE type NOT IN ('device.paired', 'staff.enrolled')";
+
   Hub open({Uint8List? key}) => hub = Hub.open(
     store: SqliteHubStore.open(dbPath, key: key),
     hubId: spikeHubId,
@@ -101,8 +108,13 @@ void main() {
     await hub!.close();
     hub = null;
     raw((db) {
-      expect(db.select('SELECT count(*) n FROM event').first['n'], 1);
-      expect(db.select('SELECT count(*) n FROM command').first['n'], 1);
+      expect(db.select(userEvents).first['n'], 1);
+      expect(
+        db
+            .select("SELECT count(*) n FROM command WHERE binding <> 'system'")
+            .first['n'],
+        1,
+      );
     });
     // And after reopen the stored result is still returned.
     open();
@@ -110,7 +122,7 @@ void main() {
       hub!.handle(submit('o1'), authDevice: dev('dev-lobby')).status,
       CommandStatus.duplicate,
     );
-    expect(hub!.seq, 1);
+    expect(hub!.seq, seeded + 1);
   });
 
   test('stale expected revision is refused and writes nothing', () async {
@@ -133,7 +145,7 @@ void main() {
     );
     expect(r.status, CommandStatus.stale);
     expect(r.revision, 1);
-    expect(hub!.seq, 1);
+    expect(hub!.seq, seeded + 1);
   });
 
   test('state, totals and projection survive reopen', () async {
@@ -147,7 +159,7 @@ void main() {
     await hub!.close();
     hub = null;
     open();
-    expect(hub!.seq, 3);
+    expect(hub!.seq, seeded + 3);
     expect(hub!.bootCount, 2);
     expect(hub!.stats()['total_santim'], 70300);
     expect((hub!.store as SqliteHubStore).totalOrderSantim(), 70300);
@@ -190,7 +202,7 @@ void main() {
     await hub!.close();
     hub = null;
     raw((db) {
-      expect(db.select('SELECT count(*) n FROM event').first['n'], 1);
+      expect(db.select(userEvents).first['n'], 1);
       expect(
         db
             .select(
@@ -273,7 +285,10 @@ void main() {
         });
         final s = SqliteHubStore.open(dbPath, migrations: v2);
         expect(s.schemaVersion, hubMigrations.length + 1);
-        expect(s.load().where((r) => r['k'] == 'cmd'), hasLength(1));
+        expect(
+          s.load().where((r) => r['k'] == 'cmd' && r['binding'] != 'system'),
+          hasLength(1),
+        );
         s.close();
       },
     );
@@ -301,7 +316,7 @@ void main() {
       );
       expect(() => SqliteHubStore.open(dbPath), throwsA(isA<StoreException>()));
       open(key: key);
-      expect(hub!.seq, 1);
+      expect(hub!.seq, seeded + 1);
     });
 
     test('without a key the file is plain SQLite (development only)', () async {
@@ -355,9 +370,10 @@ void main() {
       hub!.handle(submit(id), authDevice: dev('dev-lobby'));
     }
     final store = hub!.store as SqliteHubStore;
-    expect(store.unsyncedSeqs(), [1, 2, 3]);
-    store.markSynced(2);
-    expect(store.unsyncedSeqs(), [3]);
+    // Genesis staff/device events come first, then the three orders.
+    expect(store.unsyncedSeqs(), [for (var i = 1; i <= seeded + 3; i++) i]);
+    store.markSynced(seeded + 2);
+    expect(store.unsyncedSeqs(), [seeded + 3]);
   });
 
   test(
@@ -402,10 +418,11 @@ void main() {
       // Reopen: integrity check, projection check and seq continuity run in
       // SqliteHubStore.open/load; every acknowledged seq must be there.
       final store = SqliteHubStore.open(dbPath);
-      final cmds = store.load().where((r) => r['k'] == 'cmd').length;
+      final records = store.load().where((r) => r['k'] == 'cmd').toList();
+      final orders = records.where((r) => r['binding'] != 'system').length;
       final maxAck = acked.reduce((a, b) => a > b ? a : b);
-      expect(cmds, greaterThanOrEqualTo(maxAck));
-      expect(store.totalOrderSantim(), cmds * 100);
+      expect(records.length, greaterThanOrEqualTo(maxAck));
+      expect(store.totalOrderSantim(), orders * 100);
       store.close();
       raw((db) {
         final seqs = {

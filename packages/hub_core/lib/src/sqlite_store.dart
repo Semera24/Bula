@@ -19,7 +19,9 @@ typedef Migration = List<String>;
 final List<Migration> hubMigrations = [
   _v1,
   // v2: business tables, the same ones the cloud has (schema.dart).
-  domainDdl(Dialect.sqlite),
+  hubDomainMigration(1),
+  // v3: staff, roles, delegations, devices; RBAC reference tables.
+  hubDomainMigration(2),
 ];
 
 const Migration _v1 = [

@@ -15,7 +15,7 @@ Source of truth in code: `packages/hub_core/lib/src/authz.dart`. The prototype's
    - **O**: own records only. For a waiter, the tables they are assigned to and the orders they submitted.
    - **–**: denied.
 5. **Device ceiling.** A device can never do more than its type allows, whoever is signed in on it. See section 3.
-6. **No self-escalation.** `staff.set_roles` is owner-only, and nobody can change their own roles or delegations.
+6. **No self-escalation.** `staff.set_roles` needs manageStaff (the owner, or a manager the owner delegated it to). Nobody can change their own roles or delegations. A manager can newly grant only roles and permissions they hold themselves; only an owner grants the owner role or changes an owner; an owner may grant any role.
 7. **Audit everything that matters.** Every allowed or refused staff command writes an `audit` journal record: actor, device, action, entity, outcome and reason. Payloads, PINs, raw SMS and balances are never written.
 8. **Scope what streams send.** Kitchen and display streams carry no money fields (`scopeEventFor`).
 

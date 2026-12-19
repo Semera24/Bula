@@ -238,6 +238,9 @@ void main() {
       device('pay', DeviceRole.paymentPhone),
     ];
 
+    /// Genesis events: one per device and staff member.
+    final seeded = devices().length + actors.length;
+
     Hub openHub() => Hub.open(
       store: storeAt('${dir.path}/journal.jsonl'),
       hubId: 'hub-a',
@@ -314,12 +317,12 @@ void main() {
       List<String> roles, {
       List<String> delegations = const [],
       String actor = 'owner',
-      int rev = 0,
+      int? rev,
       String? id,
     }) => cmd(
       'staff.set_roles',
       target,
-      rev,
+      rev ?? hub.revisionOf(target),
       {'actor_id': target, 'roles': roles, 'delegations': delegations},
       actor: actor,
       id: id,
@@ -346,7 +349,7 @@ void main() {
       expect(r.status, CommandStatus.forbidden);
       expect(hub.auditLog.single.action, 'menu.drop_table');
       expect(hub.auditLog.single.perm, isNull);
-      expect(hub.seq, 0);
+      expect(hub.seq, seeded, reason: 'only genesis events');
     });
 
     test('unknown status (no perm mapped) is denied', () {
@@ -480,6 +483,11 @@ void main() {
         send(setRoles('w1', ['cashier'], actor: 'mgr-staff')),
         CommandStatus.forbidden,
       );
+      // The owner sits above every role and may grant one it does not hold.
+      expect(
+        send(setRoles('w1', ['waiter', 'cashier'], actor: 'owner')),
+        CommandStatus.ok,
+      );
       // Nor change an owner.
       expect(
         send(setRoles('mgr', ['manager'], actor: 'mgr-staff')),
@@ -504,7 +512,7 @@ void main() {
       expect(send(c), CommandStatus.duplicate);
       expect(
         send(
-          cmd('device.revoke', 'pos1', 0, {
+          cmd('device.revoke', 'pos1', hub.revisionOf('pos1'), {
             'device_id': 'pos1',
           }, device: 'pos2'),
         ),
@@ -548,10 +556,10 @@ void main() {
         );
         final before = hub.auditLog;
         expect(before, hasLength(2));
-        expect(hub.seq, 1);
+        expect(hub.seq, seeded + 1);
         await hub.close();
         hub = openHub();
-        expect(hub.seq, 1);
+        expect(hub.seq, seeded + 1);
         expect(hub.stats()['committed_commands'], 1);
         final after = hub.auditLog;
         expect(after, hasLength(2));
@@ -562,7 +570,10 @@ void main() {
         expect(after.first.perm, 'createOrder');
         expect(after.first.outcome, 'forbidden');
         // Next commit continues the same sequence.
-        expect(hub.handle(submit('o4'), authDevice: dev('pos1')).seq, 2);
+        expect(
+          hub.handle(submit('o4'), authDevice: dev('pos1')).seq,
+          seeded + 2,
+        );
         // Read-only view.
         expect(() => after.add(after.first), throwsUnsupportedError);
       },

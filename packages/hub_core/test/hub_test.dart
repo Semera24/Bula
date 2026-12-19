@@ -11,6 +11,9 @@ void main() {
   late Directory dir;
   late Hub hub;
 
+  /// Genesis events: one per device and staff member.
+  final seeded = spikeDevices(secret).length + spikeActors.length;
+
   Hub openHub({int generation = 1}) => Hub.open(
     store: storeAt('${dir.path}/journal.jsonl'),
     hubId: spikeHubId,
@@ -87,7 +90,7 @@ void main() {
     for (var i = 0; i < 100; i++) {
       final r = hub.handle(cmd, authDevice: dev('dev-lobby'));
       expect(r.status, CommandStatus.duplicate);
-      expect(r.seq, 1);
+      expect(r.seq, seeded + 1);
     }
     expect(hub.stats()['committed_commands'], 1);
     expect(hub.stats()['total_santim'], 70000);
@@ -140,7 +143,7 @@ void main() {
       actorUserId: 'u-owner',
       type: 'device.revoke',
       entityId: 'dev-lobby',
-      expectedRevision: 0,
+      expectedRevision: 1, // revision 1 = paired at genesis
       issuedAtDevice: '2026-12-19T10:00:00Z',
       payload: {'device_id': 'dev-lobby'},
     );
@@ -207,14 +210,17 @@ void main() {
         mode: FileMode.append,
       );
       hub = openHub();
-      expect(hub.seq, 2);
+      expect(hub.seq, seeded + 2);
       expect(hub.bootCount, 2);
       expect(hub.stats()['total_santim'], 70300);
       expect(
         hub.handle(submit('o1'), authDevice: dev('dev-lobby')).status,
         CommandStatus.duplicate,
       );
-      expect(hub.handle(submit('o3'), authDevice: dev('dev-lobby')).seq, 3);
+      expect(
+        hub.handle(submit('o3'), authDevice: dev('dev-lobby')).seq,
+        seeded + 3,
+      );
     },
   );
 

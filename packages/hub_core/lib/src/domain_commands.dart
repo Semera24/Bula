@@ -35,6 +35,10 @@ const Map<String, Perm> domainCommandPerms = {
   'order.serve': Perm.confirmServed,
   'payment.record': Perm.takePayment,
   'payment.void': Perm.approveRefundVoid,
+  // Roles and delegations change with `staff.set_roles` (hub.dart), which
+  // has the grant-ceiling rules.
+  'staff.enroll': Perm.manageStaff,
+  'staff.update': Perm.manageStaff,
 };
 
 /// Actor who owns the resource, for "own only" grants: a new order is the
@@ -460,6 +464,41 @@ Decision decideDomain(
         },
         null,
       );
+
+    case 'staff.enroll':
+      if (current != null) return _err(_invalid('id already in use'));
+      final name = _text(p['name']);
+      if (name == null) return _err(_invalid('name required (1..80)'));
+      // New staff start with no roles: the owner or a manager grants them.
+      return (
+        'staff.enrolled',
+        {
+          'name': name,
+          'active': true,
+          'roles': const <String>[],
+          'delegations': const <String>[],
+        },
+        null,
+      );
+
+    case 'staff.update':
+      if (current == null || !_isA(view, 'staff_member', cmd.entityId)) {
+        return _err(_invalid('no such staff member'));
+      }
+      final name = _text(p['name']);
+      final active = p['active'];
+      if (name == null || active is! bool) {
+        return _err(_invalid('name and active required'));
+      }
+      if (!active && cmd.entityId == actor) {
+        return _err(_conflict('you cannot deactivate yourself'));
+      }
+      bool isOwner(Map<String, Object?>? s) =>
+          (s?['roles'] as List<Object?>? ?? const []).contains('owner');
+      if (isOwner(current) && !isOwner(view.stateOf(actor))) {
+        return _err(_conflict('only an owner changes an owner'));
+      }
+      return ('staff.updated', {'name': name, 'active': active}, null);
   }
   return _err(_invalid('unknown command'));
 }

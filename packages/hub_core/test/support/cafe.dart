@@ -7,19 +7,57 @@ const branch = 'branch-a';
 
 DeviceRecord device(String id, DeviceRole role) => DeviceRecord(
   id: id,
+  label: switch (role) {
+    DeviceRole.pos => 'Front counter tablet',
+    DeviceRole.kitchen => 'Kitchen display',
+    DeviceRole.paymentPhone => 'Payment phone',
+    _ => id,
+  },
   tenantId: tenant,
   branchId: branch,
   role: role,
   tokenHash: Hub.hashToken('token-$id'),
 );
 
+/// Names match the prototype's demo staff (Dawit is a waiter there, a
+/// manager here, so the manager rules are covered).
 const actors = [
-  ActorRecord(id: 'owner', tenantId: tenant, roles: {StaffRole.owner}),
-  ActorRecord(id: 'mgr', tenantId: tenant, roles: {StaffRole.manager}),
-  ActorRecord(id: 'cash', tenantId: tenant, roles: {StaffRole.cashier}),
-  ActorRecord(id: 'w1', tenantId: tenant, roles: {StaffRole.waiter}),
-  ActorRecord(id: 'w2', tenantId: tenant, roles: {StaffRole.waiter}),
-  ActorRecord(id: 'chef', tenantId: tenant, roles: {StaffRole.kitchen}),
+  ActorRecord(
+    id: 'owner',
+    name: 'Selamawit Haile',
+    tenantId: tenant,
+    roles: {StaffRole.owner},
+  ),
+  ActorRecord(
+    id: 'mgr',
+    name: 'Dawit Tesfaye',
+    tenantId: tenant,
+    roles: {StaffRole.manager},
+  ),
+  ActorRecord(
+    id: 'cash',
+    name: 'Meron Girma',
+    tenantId: tenant,
+    roles: {StaffRole.cashier},
+  ),
+  ActorRecord(
+    id: 'w1',
+    name: 'Abebe Kebede',
+    tenantId: tenant,
+    roles: {StaffRole.waiter},
+  ),
+  ActorRecord(
+    id: 'w2',
+    name: 'Hirut Alemu',
+    tenantId: tenant,
+    roles: {StaffRole.waiter},
+  ),
+  ActorRecord(
+    id: 'chef',
+    name: 'Tigist Bekele',
+    tenantId: tenant,
+    roles: {StaffRole.kitchen},
+  ),
 ];
 
 /// Drives one hub through the café flow. Tracks entity revisions the way a

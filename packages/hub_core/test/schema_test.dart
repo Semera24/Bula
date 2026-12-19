@@ -20,8 +20,34 @@ void main() {
     },
   );
 
-  test('the hub migration v2 is exactly the generated SQLite file', () {
-    expect(hubMigrations[1], domainDdl(Dialect.sqlite));
+  test('hub migrations v2 and v3 are exactly the generated SQLite files', () {
+    expect(hubMigrations[1], hubDomainMigration(1));
+    expect(hubMigrations[2], hubDomainMigration(2));
+    expect(hubMigrations, hasLength(1 + domainSchemaVersion));
+  });
+
+  test('RBAC reference tables hold exactly the matrix in authz.dart', () {
+    final db = sqlite3.open(':memory:');
+    referenceDdl().forEach(db.execute);
+    final rows = {
+      for (final r in db.select('SELECT * FROM rbac_grant'))
+        (r['role'], r['perm']): r['grant_kind'],
+    };
+    var expected = 0;
+    for (final MapEntry(key: perm, value: grants) in rbacMatrix.entries) {
+      for (final MapEntry(key: role, value: g) in grants.entries) {
+        if (g == Grant.deny) continue;
+        expected++;
+        expect(rows[(role.name, perm.name)], g.name);
+      }
+    }
+    expect(rows, hasLength(expected));
+    final ceilings = db.select('SELECT * FROM device_ceiling');
+    expect(
+      ceilings.length,
+      deviceCeiling.values.fold<int>(0, (n, s) => n + s.length),
+    );
+    db.close();
   });
 
   test('hub and cloud have the same business tables and columns', () {
@@ -29,7 +55,7 @@ void main() {
     for (final s in domainDdl(Dialect.sqlite)) {
       db.execute(s);
     }
-    final pg = postgresSchema();
+    final pg = postgresSchema() + postgresSchemaV2();
     for (final t in domainTables) {
       final hubCols = [
         for (final r in db.select('PRAGMA table_info(${t.name})')) r['name'],

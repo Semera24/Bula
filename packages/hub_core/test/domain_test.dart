@@ -394,6 +394,60 @@ void main() {
         expect(placed('o2')['tax_setting_id'], 'tax-2');
       });
 
+      test(
+        'staff: enrol, grant roles, deactivate; inactive staff cannot act',
+        () {
+          // Genesis staff and devices are already entities (revision 1).
+          expect(cafe.hub.revisionOf('w1'), 1);
+          expect(cafe.hub.revisionOf('pos'), 1);
+          ok(cafe.send('staff.enroll', 's-new', {'name': 'Hana Tadesse'}));
+          expect(
+            cafe.send('staff.enroll', 's-x', {'name': 'X'}, actor: 'w1').status,
+            CommandStatus.forbidden,
+            reason: 'waiters do not manage staff',
+          );
+          // No roles yet: cannot take an order.
+          expect(
+            cafe.send('visit.open', 'v1', {
+              'table_id': 'table-1',
+            }, actor: 's-new').status,
+            CommandStatus.forbidden,
+          );
+          cafe.revs['s-new'] = cafe.hub.revisionOf('s-new');
+          ok(
+            cafe.send('staff.set_roles', 's-new', {
+              'actor_id': 's-new',
+              'roles': ['waiter'],
+              'delegations': <String>[],
+            }),
+          );
+          ok(
+            cafe.send('visit.open', 'v1', {
+              'table_id': 'table-1',
+            }, actor: 's-new'),
+          );
+          cafe.revs['owner'] = cafe.hub.revisionOf('owner');
+          expect(
+            cafe.send('staff.update', 'owner', {
+              'name': 'Owner',
+              'active': false,
+            }).message,
+            'you cannot deactivate yourself',
+          );
+          ok(
+            cafe.send('staff.update', 's-new', {
+              'name': 'Hana T.',
+              'active': false,
+            }),
+          );
+          final r = cafe.send('visit.open', 'v2', {
+            'table_id': 'table-1',
+          }, actor: 's-new');
+          expect(r.status, CommandStatus.forbidden);
+          expect(cafe.hub.auditLog.last.reason, 'staff_inactive');
+        },
+      );
+
       test('kitchen sees orders without any prices', () {
         ok(cafe.send('visit.open', 'v1', {'table_id': 'table-1'}));
         ok(
@@ -476,6 +530,52 @@ void main() {
           .single
           .columnAt(0);
       expect(p['last_seq'], seq);
+      db.close();
+    });
+
+    test('staff, roles, devices and the RBAC matrix are tables', () async {
+      ok(cafe.send('staff.enroll', 's-new', {'name': 'Hana Tadesse'}));
+      await cafe.hub.close();
+      final db = sqlite3.open(cafe.dbPath);
+      final staff = {
+        for (final r in db.select('SELECT id, name, active FROM staff_member'))
+          r['id']: (r['name'], r['active']),
+      };
+      expect(staff['s-new'], ('Hana Tadesse', 1));
+      expect(staff.keys, containsAll(['owner', 'mgr', 'cash', 'w1', 'chef']));
+      final granted = [
+        for (final r in db.select(
+          "SELECT role FROM staff_role WHERE staff_id = 'cash' AND granted = 1",
+        ))
+          r['role'],
+      ];
+      expect(granted, ['cashier']);
+      expect(
+        db
+            .select("SELECT count(*) FROM staff_role WHERE staff_id = 's-new'")
+            .single
+            .columnAt(0),
+        staffRoleNames.length,
+        reason: 'a row per role, granted or not',
+      );
+      final devices = db.select(
+        'SELECT id, role, revoked FROM device ORDER BY id',
+      );
+      expect(devices.map((r) => r.values), [
+        ['kit', 'kitchen', 0],
+        ['pay', 'paymentPhone', 0],
+        ['pos', 'pos', 0],
+      ]);
+      expect(
+        db
+            .select(
+              "SELECT grant_kind FROM rbac_grant WHERE role = 'waiter' "
+              "AND perm = 'createOrder'",
+            )
+            .single
+            .columnAt(0),
+        'own',
+      );
       db.close();
     });
 

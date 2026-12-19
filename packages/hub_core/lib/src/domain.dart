@@ -14,10 +14,21 @@ const _replacing = {
   'visit.opened',
   'order.placed',
   'payment.recorded',
+  'staff.enrolled',
+  'device.paired',
 };
 
 /// Event types that change some fields of an existing entity.
-const _merging = {'visit.closed', 'order.served', 'payment.voided'};
+const _merging = {
+  'visit.closed',
+  'order.served',
+  'payment.voided',
+  'staff.updated',
+};
+
+/// `staff.roles_set` carries the new roles and delegations (plus who set
+/// them, which is not entity state); `device.revoked` only marks revoked.
+const _special = {'staff.roles_set', 'device.revoked'};
 
 /// Event types that change one order line (by `line_no`), and optionally
 /// the order's `status`.
@@ -27,6 +38,7 @@ const _lineEvents = {'order.line_ready', 'order.line_issue'};
 bool isDomainEvent(String type) =>
     _replacing.contains(type) ||
     _merging.contains(type) ||
+    _special.contains(type) ||
     _lineEvents.contains(type);
 
 /// Entity state after a business event. Throws [StateError] when the event
@@ -41,6 +53,14 @@ Map<String, Object?> projectDomain(
     throw StateError('$type for an entity that does not exist');
   }
   if (_merging.contains(type)) return {...previous, ..._deepCopy(data)};
+  if (type == 'staff.roles_set') {
+    return {
+      ...previous,
+      'roles': _copyValue(data['roles']),
+      'delegations': _copyValue(data['delegations']),
+    };
+  }
+  if (type == 'device.revoked') return {...previous, 'revoked': true};
   if (_lineEvents.contains(type)) {
     final lineNo = data['line_no'];
     var found = false;
@@ -85,6 +105,7 @@ typedef DomainRow = ({String table, String id, Map<String, Object?> cols});
 /// Table an entity's rows go to, from the event type's prefix.
 String domainTableFor(String type) => switch (type.split('.').first) {
   'order' => 'customer_order',
+  'staff' => 'staff_member',
   final p => p,
 };
 
@@ -101,6 +122,30 @@ List<DomainRow> domainRows(
   final rows = <DomainRow>[
     (table: table, id: entityId, cols: _pick(spec, state, table)),
   ];
+  if (table == 'staff_member') {
+    // One row per role and per permission, granted or not, so removing a
+    // role is an update and the tables always hold the full picture.
+    final roles = (state['roles']! as List<Object?>).toSet();
+    final delegations = (state['delegations']! as List<Object?>).toSet();
+    for (final r in staffRoleNames) {
+      rows.add((
+        table: 'staff_role',
+        id: '$entityId:$r',
+        cols: {'staff_id': entityId, 'role': r, 'granted': roles.contains(r)},
+      ));
+    }
+    for (final p in permNames) {
+      rows.add((
+        table: 'staff_delegation',
+        id: '$entityId:$p',
+        cols: {
+          'staff_id': entityId,
+          'perm': p,
+          'granted': delegations.contains(p),
+        },
+      ));
+    }
+  }
   if (table == 'customer_order') {
     final lineSpec = tableSpec('order_line');
     for (final l in state['lines']! as List<Object?>) {
