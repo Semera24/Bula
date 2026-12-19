@@ -1,7 +1,7 @@
 # BULA-102 spike helpers (Git Bash). Usage: SERIAL=emulator-5554 source common.sh
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 APP="$ROOT/tools/spikes/hub_lan/app"
-OUT="$ROOT/docs/spikes/bula-102"
+OUT="${OUT_DIR:-$ROOT/docs/spikes/bula-102}"
 PKG=et.bula.spike.hub_lan_spike
 SECRET="$(cat "$APP/assets/certs/secret.txt")"
 PIN="$(cat "$APP/assets/certs/pin.txt")"

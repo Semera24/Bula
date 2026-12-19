@@ -21,3 +21,9 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - BULA-102: spike app (foreground service specialUse + boot/update receiver), desktop hub, load client, cutting proxy, fault scripts. ~9,500 commands on emulator hub + 1,000 on Windows hub, 0 lost, 0 double effects. Results and failures in docs/spikes/BULA-101_102_REPORT.md.
 - Failures/open: repeated crash with visible screen leaves the hub stopped (F-2); reboot recovery ~58 s after boot-completed on emulator (F-3); physical devices, API 37 permission, Samsung battery, PIN-locked reboot not tested.
 - Git: committed locally only. Not pushed (repository is public; owner to confirm visibility).
+
+## 2026-12-19 evening — BULA-102 physical (A36, USB only)
+- Galaxy A36 Android 17: 7 runs × 500 commands passed (0 lost, all duplicates explained), p95 ≤ 34 ms, commit p95 1.4 ms. Crash 1 recovery 1.3 s.
+- FAIL confirmed on Samsung: second crash → crash dialog → hub unreachable (F-2).
+- Reboot with PIN: hub starts only after first unlock, 24 s after unlock (F-3).
+- Phone Wi-Fi kept off (public library network). Wi-Fi LAN test pending a private network. Report §9.

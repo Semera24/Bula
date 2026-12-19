@@ -1,0 +1,6 @@
+12-19 17:36:21.283  2617  2893 V SystemServerTiming: broadcastIntent-0-android.intent.action.LOCKED_BOOT_COMPLETED took to complete: 23ms
+12-19 17:36:23.593  2617  2617 W LoadedApk: Slow system_server main thread handled for android.intent.action.LOCKED_BOOT_COMPLETED took 158 ms, Receiver = com.android.server.enterprise.application.ApplicationPolicy$4@f4fdfc6
+12-19 17:37:40.805  4088  4088 D KeyguardUpdateMonitor: isUserUnlocked userId:0, unlocked:true
+12-19 17:37:40.836  4088  4088 D KeyguardUpdateMonitor: isUserUnlocked userId:0, unlocked:true
+12-19 17:37:41.771  4088  4088 D KeyguardUpdateMonitor: isUserUnlocked userId:0, unlocked:true
+12-19 17:37:41.772  4088  4088 D KeyguardUpdateMonitor: isUserUnlocked userId:0, unlocked:true

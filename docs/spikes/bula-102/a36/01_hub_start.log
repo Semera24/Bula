@@ -1,0 +1,3 @@
+12-19 17:30:17.947  2548  2604 I ActivityManager: Background started FGS: Allowed [callingPackage: et.bula.spike.hub_lan_spike; callingUid: 10342; uidState: TOP ; uidBFSL: [BFSL]; BFGS denied: false; intent: Intent { xflg=0x4 cmp=et.bula.spike.hub_lan_spike/.HubService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; allowWiu:12; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null; isBindService:false]
+12-19 17:30:18.033 19856 19856 I BulaHub : engine started in 29 ms, sticky_restart=false
+12-19 17:30:18.165 19856 19856 I flutter : BULASPIKE {"kind":"hub_started","port":8443,"seq":0,"boot_count":1,"journal_open_ms":6,"committed":0}

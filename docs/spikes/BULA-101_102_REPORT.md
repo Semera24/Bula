@@ -17,9 +17,11 @@ added, no Windows setting or firewall rule was changed, nothing was pushed.
 | Reboot → automatic recovery, no data loss | **PASS functionally**; slow: ~58 s waiting for Android's boot broadcast (§4.8) |
 | Screen off + forced Doze | **PASS** (with caveat: traffic via adb, not Wi-Fi) |
 | PC fallback hub, same code | **PASS** (Windows hub, PC and Android clients) |
-| **Physical devices on real Wi-Fi, internet unplugged** | **PENDING** — no physical device was connected |
+| Physical Galaxy A36 (Android 17, API 37), app target SDK 36, over USB | **PASS** except double crash — see §9 |
+| **Physical devices on real Wi-Fi, internet unplugged** | **PENDING** — waiting for a private network (phone hotspot or router) |
 | **Android 17 / API 37 local-network permission: grant, deny, revoke (hub and client)** | **PENDING** — needs SDK 37 (not installed; download needs approval) and the A36 |
-| Samsung battery management, PIN-locked tablet after reboot | **PENDING** (physical) |
+| PIN-locked phone after reboot | **Measured**: hub cannot start until first unlock; serving 24 s after unlock (§9) |
+| Samsung battery settings (Optimised vs Unrestricted), 2-hour soak | **PENDING** |
 
 **Recommendation:** keep the Android hub as the primary design, conditionally.
 The spike found nothing that rules it out, and the hub_core design held up:
@@ -216,3 +218,47 @@ Phase 0 Spike A commands checked (correction 14):
 - `dumpsys deviceidle force-idle` and `adb reboot` work.
 - `am compat disable RESTRICT_LOCAL_NETWORK` was **not** run: it is meaningless
   before target SDK 37, and the review ruled it out as evidence.
+
+
+## 9. Physical device results — Galaxy A36 (added 19 Dec 2026, evening)
+
+Device: Samsung SM-A366B, Android 17 (SDK 37), serial A36 test phone. App: same
+profile APK, targetSdk 36. So Android 17 gives it the legacy implicit
+local-network grant, and the **API 37 permission gate is still pending**. Phone
+Wi-Fi was switched **off** (`adb shell svc wifi disable`) so the hub was not
+reachable from the public library Wi-Fi. All traffic went over USB: in-phone
+loopback, or PC → `adb forward`. **This is not yet a Wi-Fi LAN test.**
+Evidence: `docs/spikes/bula-102/a36/`.
+
+| Test | Committed / lost | Duplicates | Stream | p50 / p95 / max ms |
+|---|---|---|---|---|
+| In-phone loopback ×2 | 500/0 each | 75 | 500/500, 0 resumes | 5.4, 5.1 / 10.1, 11.9 / 188, 142 |
+| PC over USB ×2 | 500/0 each | 75 | 500/500 | 6.5, 6.6 / 9.8, 9.6 / 59, 54 |
+| Forced deep Doze (screen stayed on: `KEYCODE_SLEEP` ignored) | 500/0 | 75 | 500/500 | 8.8 / 13.5 / 60 |
+| Network cuts via proxy (2 × 4 s) | 500/0 | 78 = 75 + 3 lost to cuts | 500/500, 2 resumes | 6.4 / 11.7 / 47 |
+| Crash 1 during run | 500/0 | 76 = 75 + 1 | 500/500 | 5.7 / 9.3 / 52 |
+| Screen off + lock screen, 60 s wait | 500/0 | 75 | 500/500 | 9.2 / 12.3 / 54 |
+| After reboot (run started from the app screen) | 500/0 | 75 | 500/500 | 13.4 / 33.8 / 106 |
+
+Durable commit on the A36: p50 1.0–1.3 ms, p95 1.4 ms. With no emulator
+overhead, the hub is roughly 10–20× faster than on the emulator, and every run
+had p95 under 35 ms (target 2 s).
+
+Recovery on the A36:
+- **Crash 1:** sticky restart scheduled after 1,000 ms; hub serving 1.3 s after
+  the process died.
+- **Crash 2 (≈ 70 s later, screen visible): FAIL, same as emulator.** Samsung
+  showed "app has stopped". While the dialog was up the hub did **not answer**
+  (health check timed out after 15 s). I ended it with `am force-stop` and a
+  manual start. Fix F-2 is required.
+- **Reboot with PIN lock** (phone clock): Android up and locked at 17:36:21 →
+  user unlocked at 17:37:41 → `BOOT_COMPLETED` reached Bula at 17:38:03 → hub
+  serving at 17:38:05 with seq 4000 intact. **The hub cannot run before the first
+  unlock** (credential-encrypted storage), then it is up about 24 s after unlock.
+  Decision F-3 (Direct Boot vs. "unlock after power cut") is now evidence-based.
+- `am crash` printed "Shell does not have permission to crash packages for user
+  150" (Samsung Secure Folder profile) but crashed the user-0 process as intended.
+
+Still pending on physical hardware: Wi-Fi LAN with WAN off (2 devices, or
+hotspot + PC); a router Wi-Fi drop; API 37 target (`ACCESS_LOCAL_NETWORK`
+grant/deny/revoke); Samsung battery "Optimised"; 2-hour soak.
