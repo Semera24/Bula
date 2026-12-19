@@ -259,6 +259,14 @@ Recovery on the A36:
 - `am crash` printed "Shell does not have permission to crash packages for user
   150" (Samsung Secure Folder profile) but crashed the user-0 process as intended.
 
+**Preliminary Wi-Fi run (not the gate):** PC → A36 hub over the public library
+Wi-Fi (ABREHOT_LIBRARY_WLAN, internet ON, other users present, no client
+isolation), `https://10.200.14.112:8443`: 500/0 lost, 75 duplicates explained,
+500/500 stream events with 2 resumes (code 1001), p50 149 / p95 384 / max 923 ms
+(ping 86–554 ms on that network). This proves real Wi-Fi works phone ↔ PC, but
+not on a private network and not with the internet off. The hub was force-stopped
+right after the run. Evidence: `a36/12_public_wifi_pc_client.json`.
+
 Still pending on physical hardware: Wi-Fi LAN with WAN off (2 devices, or
 hotspot + PC); a router Wi-Fi drop; API 37 target (`ACCESS_LOCAL_NETWORK`
 grant/deny/revoke); Samsung battery "Optimised"; 2-hour soak.

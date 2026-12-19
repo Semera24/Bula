@@ -1,0 +1,41 @@
+  50/250 orders
+  100/250 orders
+  150/250 orders
+  200/250 orders
+  250/250 orders
+{
+  "run_id": "r1797691288430",
+  "url": "https://10.200.14.112:8443",
+  "passed": true,
+  "commands_planned": 500,
+  "ok": 500,
+  "duplicate_replies": 75,
+  "injected_reply_drops": 50,
+  "explicit_resends": 25,
+  "retried_commands": 50,
+  "real_retry_duplicates": 0,
+  "unexpected": 0,
+  "failed_after_retries": 0,
+  "hub_committed_delta": 500,
+  "hub_total_santim_delta": 11403700,
+  "expected_total_santim": 11403700,
+  "lost": 0,
+  "stream_events": 500,
+  "stream_gaps": 0,
+  "stream_gap_at": [],
+  "stream_close": "closed code=1001 at seq=4880",
+  "stream_resumes": 2,
+  "latency_ms_p50": 148.626,
+  "latency_ms_p95": 384.296,
+  "latency_ms_max": 922.983,
+  "latency_samples": 450,
+  "slowest_retried_ms": [
+    928,
+    790,
+    629,
+    625,
+    623
+  ],
+  "wall_seconds": 27.983,
+  "problems": []
+}
