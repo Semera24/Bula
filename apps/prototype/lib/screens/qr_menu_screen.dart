@@ -329,7 +329,8 @@ class _Header extends StatelessWidget {
                   children: [
                     Pill(
                       '${context.t('table')} $tableLabel',
-                      color: Colors.white,
+                      color: BulaColors.accent,
+                      foreground: BulaColors.ink,
                       solid: true,
                       icon: Icons.table_restaurant_rounded,
                     ),

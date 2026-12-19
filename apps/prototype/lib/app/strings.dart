@@ -18,6 +18,16 @@ const Map<String, (String, String)> _s = {
   'signOut': ('Sign out', 'ውጣ'),
   'demoTour': ('Demo tour · all screens', 'የማሳያ ጉብኝት · ሁሉም ገጾች'),
   'madeBy': ('Bula by Guangut Software', 'ቡላ · በጓንጉት ሶፍትዌር'),
+  // Alerts.
+  'alertNewOrder': ('New order · {t}', 'አዲስ ትዕዛዝ · {t}'),
+  'alertFoodReady': ('Food ready · {t}', 'ምግቡ ደርሷል · {t}'),
+  'alertIssue': ('Kitchen problem · {t}', 'የወጥ ቤት ችግር · {t}'),
+  'alertBill': ('Bill requested · {t}', 'ሂሳብ ተጠይቋል · {t}'),
+  'alertOk': ('OK', 'እሺ'),
+  'alertMore': ('+{n} more', '+{n} ተጨማሪ'),
+  'alertOpen': ('Tap to open', 'ለመክፈት ይንኩ'),
+  'soundOn': ('Alert sounds: on', 'የማንቂያ ድምፅ፦ በርቷል'),
+  'soundOff': ('Alert sounds: off', 'የማንቂያ ድምፅ፦ ጠፍቷል'),
   // Welcome, sign in, register.
   'welcome': ('Welcome', 'እንኳን ደህና መጡ'),
   'staffSignIn': ('Staff sign in', 'የሰራተኛ መግቢያ'),

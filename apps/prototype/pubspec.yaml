@@ -21,3 +21,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Alert tones (tools/prototype/gen_alert_sounds.py).
+  assets:
+    - assets/sounds/

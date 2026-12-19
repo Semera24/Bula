@@ -23,6 +23,14 @@ class SessionState extends ChangeNotifier {
   /// Tablet sidebar expanded (true) or icons only; kept across screens.
   bool sidebarOpen = true;
 
+  /// Alert tones on this device (the banner shows either way).
+  bool alertSounds = true;
+
+  void toggleAlertSounds() {
+    alertSounds = !alertSounds;
+    notifyListeners();
+  }
+
   void toggleSidebar() {
     sidebarOpen = !sidebarOpen;
     notifyListeners();

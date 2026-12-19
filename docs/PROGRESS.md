@@ -104,3 +104,11 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Tests: prototype 35 pass (8 new: footer, menu, sidebar collapse, register and join validation, About, weak PINs); analyze clean. Checked in the browser at 375×812 and 1280×800.
 - A36: release APK 50.3 MB (SHA-256 ab7bf366…07d4) installed; it opens on the new Welcome screen. The phone was then in use (Weraje Ale in front), so the signed-in screens were not driven on the A36.
 - Local commit only; not pushed.
+
+## 2026-12-20 — ring alerts for kitchen, waiter and cashier (D-31) + Play Protect finding (D-32)
+- Alerts: order sent → kitchen; food ready / kitchen problem → that waiter; bill requested → cashier. Banner with OK, repeat every 20 s (4 rings at most), stops when the work is done; sound switch per device. Three original tones (`tools/prototype/gen_alert_sounds.py`). Android plays them natively (MainActivity, notification stream, no new permission); web uses an HTML audio element.
+- Found and fixed: a banner appearing restarted the screen under it (lost its state); the frame now keeps a fixed layout. Also the guest menu's table pill was white on white after the contrast change; now yellow with dark text.
+- Tests: prototype 41 pass (6 new alert tests); analyze clean. Tones checked: served and decoded in the browser; stored uncompressed in the APK so Android can play them.
+- A36: release APK 50.6 MB (SHA-256 047a5fad…ae52) installed. The ring was not heard on the phone yet (the phone was not driven while possibly in use).
+- Play Protect: the owner's manual install of Weraje Ale was blocked because it declares RECEIVE_SMS (and SYSTEM_ALERT_WINDOW, REQUEST_INSTALL_PACKAGES). Weraje Ale was not changed. Same risk for Bula's SMS receiver: D-32.
+- Local commit only; not pushed.

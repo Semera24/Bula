@@ -355,3 +355,66 @@ class PinResult {
   final int? attemptsLeft;
   final Duration? lockedFor;
 }
+
+/// What a staff alert is about. Each kind rings its own tone.
+enum AlertKind {
+  /// Waiter or guest QR sent an order: the kitchen hears it.
+  newOrder,
+
+  /// Kitchen finished an order: its waiter hears it.
+  foodReady,
+
+  /// Kitchen cannot make a dish: its waiter hears it.
+  kitchenIssue,
+
+  /// Waiter asked for the bill: the cashier hears it.
+  billRequested,
+}
+
+/// A ring for the staff who must act next. In the real app the hub sends
+/// these to the right devices over the café network; here the demo store
+/// keeps them in memory.
+class StaffAlert {
+  StaffAlert({
+    required this.id,
+    required this.kind,
+    required this.tableId,
+    this.orderId,
+    this.staffId,
+  });
+  final int id;
+  final AlertKind kind;
+  final String tableId;
+  final String? orderId;
+
+  /// One person (the order's waiter), or null for everyone in the role.
+  final String? staffId;
+  bool acknowledged = false;
+
+  /// How many times this alert has rung (it repeats until answered).
+  int rings = 0;
+
+  /// The role that must act.
+  StaffRole get role => switch (kind) {
+    AlertKind.newOrder => StaffRole.kitchen,
+    AlertKind.foodReady || AlertKind.kitchenIssue => StaffRole.waiter,
+    AlertKind.billRequested => StaffRole.cashier,
+  };
+
+  /// Is this alert for [me]? Owners hear an alert while they are on that
+  /// role's screen ([route]), so an owner covering the kitchen hears orders.
+  bool isFor(StaffMember me, String route) {
+    if (acknowledged) return false;
+    if (me.role == StaffRole.owner) {
+      return route ==
+          switch (role) {
+            StaffRole.kitchen => '/kitchen',
+            StaffRole.waiter => '/waiter',
+            StaffRole.cashier => '/cashier',
+            StaffRole.owner => '/owner',
+          };
+    }
+    if (me.role != role) return false;
+    return staffId == null || staffId == me.id;
+  }
+}

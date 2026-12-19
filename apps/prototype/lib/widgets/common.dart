@@ -182,11 +182,16 @@ class Pill extends StatelessWidget {
     required this.color,
     this.icon,
     this.solid = false,
+    this.foreground,
   });
   final String text;
   final Color color;
   final IconData? icon;
   final bool solid;
+
+  /// Text and icon colour on a solid pill (default white; use ink on
+  /// yellow).
+  final Color? foreground;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -198,7 +203,11 @@ class Pill extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 14, color: solid ? Colors.white : color),
+          Icon(
+            icon,
+            size: 14,
+            color: solid ? foreground ?? Colors.white : color,
+          ),
           const SizedBox(width: 4),
         ],
         Flexible(
@@ -206,7 +215,7 @@ class Pill extends StatelessWidget {
             text,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: solid ? Colors.white : color,
+              color: solid ? foreground ?? Colors.white : color,
               fontWeight: FontWeight.w700,
               fontSize: 12,
             ),

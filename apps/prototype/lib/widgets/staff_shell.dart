@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app/access.dart';
+import '../app/alert_sound.dart';
 import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
@@ -119,6 +122,48 @@ class StaffShell extends StatefulWidget {
 
 class _StaffShellState extends State<StaffShell> {
   final _scaffold = GlobalKey<ScaffoldState>();
+  Timer? _repeat;
+
+  /// An unanswered alert rings again every [_every], [_maxRings] times in
+  /// all, so a busy kitchen does not miss it but it does not ring forever.
+  static const _every = Duration(seconds: 20);
+  static const _maxRings = 4;
+
+  @override
+  void initState() {
+    super.initState();
+    _repeat = Timer.periodic(_every, (_) => _ring(again: true));
+  }
+
+  @override
+  void dispose() {
+    _repeat?.cancel();
+    super.dispose();
+  }
+
+  List<StaffAlert> _pending() {
+    final me = context.me;
+    if (me == null) return const [];
+    return [
+      for (final a in context.repo.alerts)
+        if (a.isFor(me, widget.route)) a,
+    ];
+  }
+
+  /// Rings for alerts that have not rung yet (or, on the timer, again for
+  /// those still unanswered). One tone per batch: the newest alert's.
+  void _ring({bool again = false}) {
+    if (!mounted) return;
+    final due = [
+      for (final a in _pending())
+        if (again ? a.rings > 0 && a.rings < _maxRings : a.rings == 0) a,
+    ];
+    if (due.isEmpty) return;
+    for (final a in due) {
+      a.rings++;
+    }
+    if (context.scope.session.alertSounds) alertSound.ring(due.last.kind);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,6 +173,24 @@ class _StaffShellState extends State<StaffShell> {
     final main = mainDestinations(me.role).where(allowed).toList();
     final more = moreDestinations(me.role).where(allowed).toList();
     final tablet = MediaQuery.sizeOf(context).width >= 600;
+    final pending = _pending();
+    if (pending.any((a) => a.rings == 0)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ring());
+    }
+    // Always the same Stack, so the screen below keeps its state when a
+    // banner comes or goes.
+    final content = Stack(
+      children: [
+        Positioned.fill(child: widget.child),
+        if (pending.isNotEmpty)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: _AlertBanner(alert: pending.last, more: pending.length - 1),
+          ),
+      ],
+    );
 
     if (tablet) {
       final mq = MediaQuery.of(context);
@@ -152,7 +215,7 @@ class _StaffShellState extends State<StaffShell> {
                   padding: mq.padding.copyWith(left: 0),
                   viewPadding: mq.viewPadding.copyWith(left: 0),
                 ),
-                child: ShellScope(openMenu: null, child: widget.child),
+                child: ShellScope(openMenu: null, child: content),
               ),
             ),
           ],
@@ -169,7 +232,7 @@ class _StaffShellState extends State<StaffShell> {
       ),
       body: ShellScope(
         openMenu: () => _scaffold.currentState?.openDrawer(),
-        child: widget.child,
+        child: content,
       ),
       bottomNavigationBar: NavigationBar(
         key: const Key('staff-footer'),
@@ -219,6 +282,14 @@ List<_Action> _commonActions(BuildContext context) {
       icon: Icons.translate_rounded,
       label: context.lang == 'am' ? 'English' : 'አማርኛ',
       onTap: session.toggleLang,
+    ),
+    (
+      key: 'sound',
+      icon: session.alertSounds
+          ? Icons.notifications_active_rounded
+          : Icons.notifications_off_rounded,
+      label: context.t(session.alertSounds ? 'soundOn' : 'soundOff'),
+      onTap: session.toggleAlertSounds,
     ),
     (
       key: 'about',
@@ -311,7 +382,7 @@ class _MenuPanel extends StatelessWidget {
                   leading: Icon(a.icon, color: BulaColors.muted),
                   title: Text(a.label),
                   onTap: () {
-                    if (a.key != 'lang') close();
+                    if (a.key != 'lang' && a.key != 'sound') close();
                     a.onTap();
                   },
                 ),
@@ -523,4 +594,114 @@ class _MadeBy extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The newest unanswered alert for the signed-in person, over the screen.
+/// OK answers it; tapping the banner opens the screen where the work is.
+class _AlertBanner extends StatelessWidget {
+  const _AlertBanner({required this.alert, required this.more});
+  final StaffAlert alert;
+  final int more;
+
+  @override
+  Widget build(BuildContext context) {
+    final table = context.repo.tableById(alert.tableId).label;
+    final title = context
+        .t(switch (alert.kind) {
+          AlertKind.newOrder => 'alertNewOrder',
+          AlertKind.foodReady => 'alertFoodReady',
+          AlertKind.kitchenIssue => 'alertIssue',
+          AlertKind.billRequested => 'alertBill',
+        })
+        .replaceFirst('{t}', table);
+    final target = switch (alert.role) {
+      StaffRole.kitchen => '/kitchen',
+      StaffRole.cashier => '/cashier',
+      _ => '/waiter',
+    };
+    final icon = switch (alert.kind) {
+      AlertKind.newOrder => Icons.soup_kitchen_rounded,
+      AlertKind.foodReady => Icons.room_service_rounded,
+      AlertKind.kitchenIssue => Icons.report_problem_rounded,
+      AlertKind.billRequested => Icons.receipt_long_rounded,
+    };
+    final issue = alert.kind == AlertKind.kitchenIssue;
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Material(
+              key: Key('alert-banner-${alert.kind.name}'),
+              color: issue ? BulaColors.alert : BulaColors.accent,
+              elevation: 8,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () {
+                  context.repo.acknowledgeAlert(alert.id);
+                  goTo(context, target);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                  child: Row(
+                    children: [
+                      Icon(icon, color: issue ? Colors.white : BulaColors.ink),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                                color: issue ? Colors.white : BulaColors.ink,
+                              ),
+                            ),
+                            Text(
+                              more > 0
+                                  ? context
+                                        .t('alertMore')
+                                        .replaceFirst('{n}', '$more')
+                                  : context.t('alertOpen'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: issue
+                                    ? Colors.white
+                                    : const Color(0xFF4A3B00),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('alert-ok'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: issue
+                              ? Colors.white
+                              : BulaColors.ink,
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        onPressed: () =>
+                            context.repo.acknowledgeAlert(alert.id),
+                        child: Text(context.t('alertOk')),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

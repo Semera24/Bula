@@ -26,6 +26,41 @@ class DemoRestaurantStore extends ChangeNotifier
   ];
   int _orderNo = 140;
   int _ref = 0;
+  final List<StaffAlert> _alerts = [];
+  int _alertId = 0;
+
+  void _alert(
+    AlertKind kind,
+    String tableId, {
+    String? orderId,
+    String? staffId,
+  }) => _alerts.add(
+    StaffAlert(
+      id: ++_alertId,
+      kind: kind,
+      tableId: tableId,
+      orderId: orderId,
+      staffId: staffId,
+    ),
+  );
+
+  /// The work an alert asked for is done: it stops ringing.
+  void _settle(bool Function(StaffAlert a) done) {
+    for (final a in _alerts) {
+      if (!a.acknowledged && done(a)) a.acknowledged = true;
+    }
+  }
+
+  @override
+  List<StaffAlert> get alerts => _alerts;
+
+  @override
+  void acknowledgeAlert(int id) {
+    for (final a in _alerts) {
+      if (a.id == id) a.acknowledged = true;
+    }
+    notifyListeners();
+  }
 
   MenuItem _item(String id) => _menu.firstWhere((m) => m.id == id);
 
@@ -212,7 +247,11 @@ class DemoRestaurantStore extends ChangeNotifier
 
   @override
   void requestBill(String tableId) {
-    tableById(tableId).status = TableStatus.billRequested;
+    final t = tableById(tableId);
+    if (t.status != TableStatus.billRequested) {
+      _alert(AlertKind.billRequested, tableId);
+    }
+    t.status = TableStatus.billRequested;
     notifyListeners();
   }
 
@@ -250,7 +289,10 @@ class DemoRestaurantStore extends ChangeNotifier
         ..waiterId = waiterId;
     }
     t.status = TableStatus.ordered;
-    if (notify) notifyListeners();
+    if (notify) {
+      _alert(AlertKind.newOrder, tableId, orderId: o.id);
+      notifyListeners();
+    }
     return o;
   }
 
@@ -268,7 +310,23 @@ class DemoRestaurantStore extends ChangeNotifier
       for (final l in o.lines) {
         l.readyQty = l.qty;
       }
+      _alert(
+        AlertKind.foodReady,
+        o.tableId,
+        orderId: o.id,
+        staffId: o.waiterId,
+      );
     }
+    // Kitchen started it: the new-order ring stops. Served: so does ready.
+    _settle(
+      (a) =>
+          a.orderId == o.id &&
+          switch (a.kind) {
+            AlertKind.newOrder => o.status != OrderStatus.newOrder,
+            AlertKind.foodReady => o.status == OrderStatus.served,
+            _ => false,
+          },
+    );
     final t = tableById(o.tableId);
     if (t.status != TableStatus.billRequested) {
       final open = ordersForTable(t.id);
@@ -308,7 +366,14 @@ class DemoRestaurantStore extends ChangeNotifier
 
   @override
   void reportIssue(String orderId, int lineIndex, IssueReason reason) {
-    _orders.firstWhere((x) => x.id == orderId).lines[lineIndex].issue = reason;
+    final o = _orders.firstWhere((x) => x.id == orderId);
+    o.lines[lineIndex].issue = reason;
+    _alert(
+      AlertKind.kitchenIssue,
+      o.tableId,
+      orderId: o.id,
+      staffId: o.waiterId,
+    );
     notifyListeners();
   }
 
@@ -340,6 +405,8 @@ class DemoRestaurantStore extends ChangeNotifier
   }
 
   void _close(String tableId) {
+    // Paid: nothing about this table needs anyone any more.
+    _settle((a) => a.tableId == tableId);
     for (final o in ordersForTable(tableId)) {
       o.status = OrderStatus.paid;
     }

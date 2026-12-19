@@ -68,4 +68,11 @@ abstract interface class RestaurantRepository implements Listenable {
 
   /// Sales per opening hour today, 08:00 onwards (index 0 = 08:00).
   List<int> get hourlySalesSantim;
+
+  /// Rings for the staff who must act next: new order (kitchen), food ready
+  /// or kitchen problem (the order's waiter), bill requested (cashier).
+  /// An alert ends when someone answers it, or when the work it asks for is
+  /// done (order started, served, table paid).
+  List<StaffAlert> get alerts;
+  void acknowledgeAlert(int id);
 }

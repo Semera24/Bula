@@ -48,6 +48,17 @@ Every staff screen sits in one frame (`lib/widgets/staff_shell.dart`):
 The menus only list screens the role may open. The back office (web
 layout) and the guest menu open on top, so Back returns to the app.
 
+## Alerts (ring tones)
+
+| Event | Who hears it | Tone | Stops when |
+|---|---|---|---|
+| Order sent (waiter or guest QR) | Kitchen | "ding-dong", twice | the kitchen starts it |
+| Food ready | That order's waiter | rising triple chime | it is served |
+| Kitchen problem | That order's waiter | rising triple chime | OK |
+| Bill requested | Cashier | two-note bell | the table is paid |
+
+A banner shows the newest alert; **OK** answers it and tapping it opens the screen. Unanswered alerts ring again every 20 s, 4 times at most. Owners hear an alert while on that role's screen. The menu has an "Alert sounds" on/off switch for the device. Prototype: all roles share one device's memory, so to hear the kitchen ring, send an order as a waiter, then switch user to the kitchen.
+
 ## Sign in and sign up
 
 - Staff sign in on a shared device by picking their name and entering their
