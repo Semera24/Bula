@@ -8,7 +8,7 @@ import 'dart:io';
 /// the storage device (`flushSync` = fsync). A torn last line from a crash
 /// is detected on [open] and cut off, so it never counts as committed.
 ///
-/// BULA-104 replaces this with SQLite (Drift) transactions.
+/// BULA-104 adds `SqliteHubStore`; this journal stays for the spike app.
 class Journal {
   Journal._(this.path, this._raf);
 

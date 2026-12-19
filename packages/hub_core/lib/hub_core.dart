@@ -10,3 +10,5 @@ export 'src/journal.dart';
 export 'src/lan_client.dart';
 export 'src/lan_server.dart';
 export 'src/spike_fixture.dart';
+export 'src/sqlite_store.dart';
+export 'src/store.dart';

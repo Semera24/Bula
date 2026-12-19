@@ -8,7 +8,17 @@ environment:
 
 dependencies:
   crypto: ^3.0.6
+  sqlite3: 3.9.3
 
 dev_dependencies:
   lints: ^6.0.0
   test: ^1.30.0
+
+# BULA-104: bundled SQLite3MultipleCiphers (encrypted database, MIT licence,
+# no OpenSSL). The sqlite3 build hook downloads the binary for the target
+# from the package's GitHub release and checks its SHA-256 against hashes
+# shipped in the package.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc

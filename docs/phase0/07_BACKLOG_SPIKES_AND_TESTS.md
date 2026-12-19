@@ -55,6 +55,7 @@ adb -s <PHONE_SERIAL> logcat -s BulaSms:*      # ids/lengths only
 | BULA-102 | SPIKE-A, decide hub = Android or PC | 101 | 2 d | pass rule met or fallback chosen, report with numbers |
 | BULA-103 | Design tokens + 7 prototype screens (Figma-free, Flutter widget gallery + Vue page), Amharic font check, owner picks identity | 101 | 2 d | owner approves screenshots at 360 px / tablet |
 | BULA-104 | hub_core: SQLite schema v1 (tenancy, users, devices, tables, menu), Drift migrations, command pipeline (idempotency, revision, events, outbox) | 102 | 3 d | unit tests: replay 100× = 1 effect; stale revision 409; migration test |
+|  ↳ status | Slice 1 done 2026-12-19: SQLite store (plain SQL migrations, not Drift: D-25), command pipeline, outbox, encryption hook; acceptance tests pass. Open: menu/tables/bills tables, key custody, Android build. `docs/BULA-104_STORAGE.md` | | | |
 | BULA-105 | Pairing + pinned TLS + device auth + staff PIN (Argon2id, throttle, auto-lock) | 104 | 2 d | T10 subset: revoked device blocked, wrong PIN throttled |
 | BULA-106 | Staff app shell: modes (hub/kitchen/payment phone), language switch, menu & table CRUD (manager) | 103,104 | 2 d | widget tests; Amharic no clipping |
 | **Phase 2 — order to paid** |||||

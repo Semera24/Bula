@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:hub_core/hub_core.dart';
 import 'package:test/test.dart';
 
+import 'support/stores.dart';
+
 const secret = 'lan-test-secret';
 
 void main() {
@@ -16,7 +18,7 @@ void main() {
   setUpAll(() async {
     dir = Directory.systemTemp.createTempSync('lan_test');
     hub = Hub.open(
-      journalPath: '${dir.path}/j.jsonl',
+      store: storeAt('${dir.path}/j.jsonl'),
       hubId: spikeHubId,
       tenantId: spikeTenant,
       branchId: spikeBranch,
@@ -70,7 +72,7 @@ void main() {
   });
 
   Hub freshHub(String name) => Hub.open(
-    journalPath: '${dir.path}/$name.jsonl',
+    store: storeAt('${dir.path}/$name.jsonl'),
     hubId: spikeHubId,
     tenantId: spikeTenant,
     branchId: spikeBranch,

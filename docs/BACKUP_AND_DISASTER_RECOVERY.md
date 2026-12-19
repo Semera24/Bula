@@ -85,5 +85,6 @@ There are no automatic dual hubs. After a restore, the old hub is refused by gen
 |---|---|
 | Prototype data | in memory only, lost when the app closes |
 | BULA-102 spike hub | file journal with fsync, for spike measurements only. Not a backup. Not encrypted. |
+| BULA-104 SQLite store | transactional, can be encrypted with a key (tested), integrity-checked on open. Key custody and backups still not built. Not a backup. |
 | Backup UI | owner-only screen showing "Never" and "Not tested"; buttons disabled |
 | Restore drill | not done |

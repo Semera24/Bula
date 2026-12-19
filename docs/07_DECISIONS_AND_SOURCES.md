@@ -81,3 +81,7 @@ Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository i
 - D-22 Backup is not sync. Bula shows "Never backed up" until a verified backup exists. Targets in `docs/BACKUP_AND_DISASTER_RECOVERY.md` (RPO ≤ 1 h local, ≤ 24 h off-device; RTO ≤ 2 h) are proposals for pilot approval.
 - D-23 Service charge and VAT are owner settings with an effective date; each order keeps a snapshot of the rates it was taken with. Bula is not a fiscal device and says so on bills.
 - D-24 The kitchen marks food ready (also per portion); only the waiter (or owner/manager) confirms served. Returns need refund/void approval.
+- D-25 (2026-12-19, owner said "go ahead … let have the sqlite") Hub storage: `package:sqlite3` 3.9.3 with the bundled SQLite3MultipleCiphers build (encrypted, MIT, no OpenSSL), plain SQL with versioned migrations instead of Drift for now. Rationale and tests: `docs/BULA-104_STORAGE.md`.
+
+## Sources added (BULA-104)
+- sqlite3 package docs and hook options (README, doc/hook.md) from https://pub.dev/packages/sqlite3 version 3.9.3; release binaries and sizes from https://github.com/simolus3/sqlite3.dart/releases/tag/sqlite3-3.9.3, fetched 19 Dec 2026.

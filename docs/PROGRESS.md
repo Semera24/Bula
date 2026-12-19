@@ -59,3 +59,9 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Next gate: Gate B, BULA-104 SQLite storage, journal and migrations (package download needs approval first).
 - Git: local commits only; not pushed.
 
+## 2026-12-19 late night — Gate B started: BULA-104 SQLite store
+- Owner approved SQLite. `sqlite3` 3.9.3 + SQLite3MultipleCiphers (download: ~1-2 MB packages + 2.2 MB Windows DLL; hook took ~5 min on library Wi-Fi).
+- `HubStore` interface; `SqliteHubStore`: schema v1, one transaction per command, WAL + synchronous=FULL, migrations, projection checked against events on open, encryption with a key, outbox. Hub logic unchanged; spike journal kept for the Android spike app.
+- Tests: 67 pass on the journal, 65 + 2 skipped on SQLite (`HUB_STORE=sqlite`), including replay 100× = 1, stale refusal, tamper refusal, migration rollback, encryption, killed-process durability. `scripts/check.ps1` all passed.
+- Not yet: domain tables (menu/tables/bills), key custody (owner unlock, recovery key), Android build of the store, device fault tests on SQLite. See docs/BULA-104_STORAGE.md.
+

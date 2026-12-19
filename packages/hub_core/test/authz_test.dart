@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:hub_core/hub_core.dart';
 import 'package:test/test.dart';
 
+import 'support/stores.dart';
+
 const tenant = 'tenant-a';
 const branch = 'branch-a';
 
@@ -237,7 +239,7 @@ void main() {
     ];
 
     Hub openHub() => Hub.open(
-      journalPath: '${dir.path}/journal.jsonl',
+      store: storeAt('${dir.path}/journal.jsonl'),
       hubId: 'hub-a',
       tenantId: tenant,
       branchId: branch,
@@ -566,15 +568,19 @@ void main() {
       },
     );
 
-    test('audit records hold no payload values', () {
-      send(submit('o1', actor: 'chef'));
-      final line = File('${dir.path}/journal.jsonl')
-          .readAsLinesSync()
-          .firstWhere((l) => l.contains('"k":"audit"'));
-      expect(line, isNot(contains('70000')));
-      expect(line, isNot(contains('Shiro')));
-      expect(line, isNot(contains('token')));
-    });
+    test(
+      'audit records hold no payload values',
+      skip: useSqlite ? 'journal file only; SQLite: sqlite_store_test' : null,
+      () {
+        send(submit('o1', actor: 'chef'));
+        final line = File('${dir.path}/journal.jsonl')
+            .readAsLinesSync()
+            .firstWhere((l) => l.contains('"k":"audit"'));
+        expect(line, isNot(contains('70000')));
+        expect(line, isNot(contains('Shiro')));
+        expect(line, isNot(contains('token')));
+      },
+    );
   });
 
   group('event scoping', () {

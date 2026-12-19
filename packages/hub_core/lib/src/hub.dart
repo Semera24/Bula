@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'authz.dart';
 import 'command.dart';
-import 'journal.dart';
+import 'store.dart';
 
 /// One committed change, pushed to clients and (later) to the cloud.
 /// Identity is (hubId, writerGeneration, seq): docs/phase0/02 §8.2.
@@ -225,11 +225,14 @@ class Hub {
     this._journal,
   );
 
+  /// The storage this hub writes to.
+  HubStore get store => _journal;
+
   final String hubId;
   final String tenantId;
   final String branchId;
   final int writerGeneration;
-  final Journal _journal;
+  final HubStore _journal;
 
   final Map<String, DeviceRecord> _devicesById = {};
   final Map<String, DeviceRecord> _devicesByTokenHash = {};
@@ -286,8 +289,12 @@ class Hub {
   /// [actors] on first start). Does NOT record a boot: a boot is recorded by
   /// [recordBoot] only once the hub is genuinely serving (see LanServer.start),
   /// so a failed start (e.g. port already in use) leaves no boot record.
+  ///
+  /// Storage is [store] when given (BULA-104: `SqliteHubStore`), otherwise
+  /// the spike JSON journal at [journalPath].
   static Hub open({
-    required String journalPath,
+    String? journalPath,
+    HubStore? store,
     required String hubId,
     required String tenantId,
     required String branchId,
@@ -296,7 +303,17 @@ class Hub {
     List<ActorRecord> actors = const [],
     DateTime Function() clock = DateTime.now,
   }) {
-    final (journal, records) = Journal.open(journalPath);
+    if ((store == null) == (journalPath == null)) {
+      throw ArgumentError('give exactly one of store or journalPath');
+    }
+    final journal = store ?? JournalHubStore.open(journalPath!);
+    final List<Map<String, Object?>> records;
+    try {
+      records = journal.load();
+    } catch (_) {
+      journal.close();
+      rethrow;
+    }
     final hub = Hub._(hubId, tenantId, branchId, writerGeneration, journal);
     if (records.isEmpty) {
       journal.append({
@@ -687,15 +704,9 @@ class Hub {
     _seq = e.seq;
     switch (e.type) {
       case 'order.submitted':
-        _entities[e.entityId] = _Entity(e.revision, Map.of(e.data));
         _totalSantim += e.data['total_santim']! as int;
-      case 'order.status':
-        final ent = _entities[e.entityId]!;
-        ent.revision = e.revision;
-        ent.state['status'] = e.data['status'];
       case 'device.revoked':
         _devicesById[e.data['device_id']! as String]?.revoked = true;
-        _entities[e.entityId] = _Entity(e.revision, Map.of(e.data));
       case 'staff.roles_set':
         final id = e.data['actor_id']! as String;
         final old = _actors[id]!;
@@ -705,8 +716,12 @@ class Hub {
           'roles': e.data['roles'],
           'delegations': e.data['delegations'],
         });
-        _entities[e.entityId] = _Entity(e.revision, Map.of(e.data));
     }
+    // Same projection rule as the SQLite `entity` table (store.dart).
+    _entities[e.entityId] = _Entity(
+      e.revision,
+      projectEntity(_entities[e.entityId]?.state, e.type, e.data),
+    );
     _recentEvents.add(e);
     if (_recentEvents.length > _keepEvents) {
       _recentEvents.removeRange(0, _recentEvents.length - _keepEvents);

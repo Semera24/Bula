@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:hub_core/hub_core.dart';
 import 'package:test/test.dart';
 
+import 'support/stores.dart';
+
 const secret = 'unit-test-secret';
 
 void main() {
@@ -10,7 +12,7 @@ void main() {
   late Hub hub;
 
   Hub openHub({int generation = 1}) => Hub.open(
-    journalPath: '${dir.path}/journal.jsonl',
+    store: storeAt('${dir.path}/journal.jsonl'),
     hubId: spikeHubId,
     tenantId: spikeTenant,
     branchId: spikeBranch,
@@ -192,6 +194,9 @@ void main() {
 
   test(
     'state, duplicates and seq survive reopen; torn tail is dropped',
+    skip: useSqlite
+        ? 'journal torn tail only; SQLite: sqlite_store_test'
+        : null,
     () async {
       hub.handle(submit('o1'), authDevice: dev('dev-lobby'));
       hub.handle(submit('o2', total: 300), authDevice: dev('dev-lobby'));
@@ -253,7 +258,7 @@ void main() {
   test('open alone records no boot; recordBoot is once per process', () async {
     await hub.close();
     final bare = Hub.open(
-      journalPath: '${dir.path}/journal.jsonl',
+      store: storeAt('${dir.path}/journal.jsonl'),
       hubId: spikeHubId,
       tenantId: spikeTenant,
       branchId: spikeBranch,
