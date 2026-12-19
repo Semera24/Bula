@@ -1,0 +1,14 @@
+  50/1440 orders t=248s p95=23.337ms retried=10 resumes=24 failed=0
+  100/1440 orders t=501s p95=23.337ms retried=20 resumes=49 failed=0
+  150/1440 orders t=754s p95=23.202ms retried=30 resumes=75 failed=0
+  200/1440 orders t=1007s p95=22.398ms retried=40 resumes=100 failed=0
+  250/1440 orders t=1261s p95=22.284ms retried=50 resumes=125 failed=0
+  300/1440 orders t=1514s p95=22.284ms retried=60 resumes=150 failed=0
+  350/1440 orders t=1767s p95=21.925ms retried=70 resumes=176 failed=0
+  400/1440 orders t=2020s p95=21.71ms retried=80 resumes=201 failed=0
+  450/1440 orders t=3514s p95=21.71ms retried=90 resumes=225 failed=6
+  500/1440 orders t=3767s p95=21.588ms retried=100 resumes=250 failed=6
+  550/1440 orders t=4020s p95=21.452ms retried=110 resumes=275 failed=6
+  600/1440 orders t=4273s p95=21.261ms retried=120 resumes=300 failed=6
+  650/1440 orders t=4526s p95=21.216ms retried=130 resumes=325 failed=6
+  700/1440 orders t=4779s p95=21.077ms retried=140 resumes=351 failed=6

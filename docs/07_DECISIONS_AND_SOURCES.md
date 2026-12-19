@@ -75,3 +75,9 @@ Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository i
 
 ## Sources added (BULA-102b)
 - Android SDK repository indexes for download sizes: https://dl.google.com/android/repository/repository2-3.xml and https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml (and -4/-5 variants), fetched 19 Dec 2026.
+
+## Review 03 decisions (2026-12-19, owner to confirm D-21)
+- D-21 (proposed) RBAC defaults from review 03 adopted for build: deny by default, Y/D/O grants, device ceilings, audit without payloads. Table and enforcement points: `docs/RBAC_AND_PERMISSION_MATRIX.md`. Behaviour changes vs BULA-102: waiters no longer accept kitchen tickets; managers need a delegation to revoke devices; unknown hub commands return 403 (was 400).
+- D-22 Backup is not sync. Bula shows "Never backed up" until a verified backup exists. Targets in `docs/BACKUP_AND_DISASTER_RECOVERY.md` (RPO ≤ 1 h local, ≤ 24 h off-device; RTO ≤ 2 h) are proposals for pilot approval.
+- D-23 Service charge and VAT are owner settings with an effective date; each order keeps a snapshot of the rates it was taken with. Bula is not a fiscal device and says so on bills.
+- D-24 The kitchen marks food ready (also per portion); only the waiter (or owner/manager) confirms served. Returns need refund/void approval.

@@ -80,6 +80,23 @@ adb -s <PHONE_SERIAL> logcat -s BulaSms:*      # ids/lengths only
 
 Total build estimate: about 55–75 working days before pilot, plus pilot time.
 
+### Review 03 links (2026-12-19)
+QA-001…015 map onto existing tasks; there are no duplicate tasks. Status is in `docs/qa/CHATGPT_REVIEW_03.md` §2.
+- BULA-104: QA-002 (journal and snapshots), QA-006 (persist tax snapshots).
+- BULA-105: QA-001 (per-actor stream scope), QA-003 (Argon2id PIN, owner re-auth), QA-004 (pairing, revoke, replace).
+- BULA-106: QA-005 (loading/error states), QA-013 (text-only mode), QA-015 (compact layouts).
+- BULA-201: QA-008 (partial prep, reasons, served), QA-012 (visit codes).
+- BULA-202: QA-006, QA-007 (allocation, reversals).
+- BULA-302: QA-007 (SMS candidates).
+- BULA-304: QA-009 (tips ledger).
+- BULA-401: QA-010 (supplies).
+- BULA-402: QA-002 (backup, restore, drill).
+- BULA-501: QA-012 (guest web).
+- BULA-502: QA-011 (dashboard maths).
+- BULA-601: QA-014 (translation, long text).
+
+The RBAC acceptance tests in `docs/RBAC_AND_PERMISSION_MATRIX.md` §6 join T10.
+
 ## C. Test plan summary
 
 | Level | Tool | What |

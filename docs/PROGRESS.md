@@ -38,3 +38,24 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - A36 2-hour soak (Optimised): INTERRUPTED at ~34 min. The PC's USB adb forward was dropped. The hub stayed up (same process, ready). Not a valid result; rerun needed (soak_optimised_INTERRUPTED.md). Pending: Unrestricted soak, alarm tests, emulator UI-watchdog rerun, BULA-102b report.
 - BULA-103: owner changed approach, prototype first. Interactive Flutter prototype in apps/prototype: 11 screens + home, English/Amharic, phone/tablet/web, demo data separated behind RestaurantRepository. analyze clean, 5 tests pass. 29 emulator screenshots + local web preview on 127.0.0.1:8090. See docs/prototype/README.md.
 - Owner decided to keep painted food placeholders (D-20). Awaiting owner: Amharic native review; API 37 SDK (128.4 MB) and older emulator images (sizes in the matrix §3).
+
+## 2026-12-19 night — ChatGPT review 03, Gate A (RBAC and recovery design, QA fixes)
+- Review packet committed under docs/reviews/Bula_Review_03/. Response, feature inventory, QA-001…015 status and evidence: docs/qa/CHATGPT_REVIEW_03.md.
+- hub_core: default-deny RBAC (roles, Y/D/O grants, device ceilings, audit journal without payloads, scoped streams). 53/53 tests. Design: docs/RBAC_AND_PERMISSION_MATRIX.md (defaults await owner confirmation, D-21).
+- Prototype:
+  - route guard and access-denied screen;
+  - per-staff PINs (none shown), lockout, 3 min idle lock;
+  - waiter scoped to own tables;
+  - truthful Roles / Devices / Backup screens;
+  - onboarding hub switch removed;
+  - tax/service settings with per-order snapshot and non-fiscal note;
+  - kitchen partial-ready, problem reasons and honest counts;
+  - charts sum to 100 with an axis;
+  - branded splash and icon.
+  27/27 tests. 35 web screenshots per role, EN/AM.
+- Backup design: docs/BACKUP_AND_DISASTER_RECOVERY.md. **Nothing is backed up yet.**
+- A36 soak: the phone left adb; stopped at 700/1440; still not valid. The A36 needs `dumpsys battery reset`.
+- Open: Android `--es route` deep links ignored by the release APK on the emulator (cause unknown); emulator unhealthy after 5 h.
+- Next gate: Gate B, BULA-104 SQLite storage, journal and migrations (package download needs approval first).
+- Git: local commits only; not pushed.
+

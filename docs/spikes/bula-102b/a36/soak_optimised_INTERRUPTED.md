@@ -35,3 +35,18 @@ t=4779 s, 6 failed during the outage). Then the A36 forward was dropped a
 second time, between 20:05 and 20:21, while the emulator's forward stayed in
 place. This points to the phone's USB link resetting, not the adb server.
 It was not restored again. The script is left to finish and clean up.
+
+## Resumed part (19:44 onwards) and end
+
+- The resumed run reached 700 of 1440 orders. Between t=2020 s and
+  t=3514 s, 6 orders failed (failed=6), during the second forward drop.
+- Later the A36 left `adb devices` entirely (`device 'A36 test phone' not
+  found`). At 22:19 the run was stopped by hand. The load client was stopped
+  too.
+- Because the phone was gone, the script's cleanup did **not** run on the
+  phone. `dumpsys battery unplug` may still be active, and Bula may still be on
+  the Doze allowlist if the script had added it. Next time the A36 is
+  connected, run `adb -s A36 test phone shell dumpsys battery reset`. A phone
+  reboot also clears it.
+- This file and the logs are evidence of a harness failure, not a soak
+  result. The 2-hour soak remains PENDING.

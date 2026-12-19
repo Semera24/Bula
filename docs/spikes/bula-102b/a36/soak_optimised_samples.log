@@ -1,0 +1,35 @@
+# soak mode=optimised minutes=120 pace_ms=5000 orders=1440 serial=A36 test phone
+15:46:12 ready=True seq=5000 boots=15 hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Dozing battery=level:80 allowlisted=0
+15:51:17 ready=True seq=5120 boots=15 hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+15:56:24 ready=True seq=5240 boots=15 hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+16:01:30 ready=True seq=5362 boots=15 hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+16:06:35 ready=True seq=5482 boots=15 hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+16:11:41 ready=True seq=5602 boots=15 hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+16:16:46 ready=True seq=5724 boots=15 hub_pid=7174 deep=INACTIVE light=INACTIVE mWakefulness=Dozing battery=level:80 allowlisted=0
+16:21:52 ready=True seq=5844 boots=15 hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+16:26:58 health=NONE hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+16:32:05 health=NONE hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+16:37:11 health=NONE hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+16:42:17 health=NONE hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+16:47:21 ready=True seq=5952 boots=15 hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+16:52:25 ready=True seq=6072 boots=15 hub_pid=7174 deep=INACTIVE light=INACTIVE mWakefulness=Dozing battery=level:80 allowlisted=0
+16:57:29 ready=True seq=6192 boots=15 hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:02:33 ready=True seq=6312 boots=15 hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:07:36 ready=True seq=6432 boots=15 hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:12:41 health=NONE hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:17:44 health=NONE hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:22:49 health=NONE hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:27:53 health=NONE hub_pid=7174 deep=ACTIVE light=ACTIVE mWakefulness=Awake battery=level:80 allowlisted=0
+17:32:57 health=NONE hub_pid=7174 deep=INACTIVE light=INACTIVE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:38:00 health=NONE hub_pid=7174 deep=INACTIVE light=IDLE mWakefulness=Dozing battery=level:80 allowlisted=0
+17:43:06 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+17:48:12 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+17:53:17 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+18:39:07 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+18:44:14 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+18:49:33 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+18:54:51 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+19:00:06 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+19:05:23 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+19:10:41 health=NONE hub_pid= deep= light=  battery= allowlisted=0
+19:16:00 health=NONE hub_pid= deep= light=  battery= allowlisted=0
