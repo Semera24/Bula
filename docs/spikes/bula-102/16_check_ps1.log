@@ -1,0 +1,14 @@
+== hub_core pub get (packages/hub_core)
+== hub_core format (packages/hub_core)
+== hub_core analyze (packages/hub_core)
+No issues found!
+== hub_core test (packages/hub_core)
+00:04 +15: All tests passed!
+== staff pub get (apps/staff)
+== staff analyze (apps/staff)
+No issues found! (ran in 3.4s)
+== staff test (apps/staff)
+00:00 +1: All tests passed!
+== spike analyze (tools/spikes/hub_lan/app)
+No issues found! (ran in 3.3s)
+ALL CHECKS PASSED

@@ -1,0 +1,26 @@
+name: hub_lan_spike
+description: "BULA-102 disposable LAN hub feasibility spike. Not production code."
+publish_to: 'none'
+version: 0.0.1+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  hub_core:
+    path: ../../../../packages/hub_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/certs/hub_cert.pem
+    - assets/certs/hub_key.pem
+    - assets/certs/pin.txt

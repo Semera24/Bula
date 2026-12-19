@@ -1,0 +1,14 @@
+name: hub_core
+description: Bula local hub core. Pure Dart (no Flutter imports) so it runs inside the Android app and as a desktop executable.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  crypto: ^3.0.6
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.30.0

@@ -1,0 +1,2 @@
+12-19 16:52:25.797   511   538 I ActivityManager: Showing crash dialog for package et.bula.spike.hub_lan_spike u0
+12-19 16:57:25.815   511  1452 I ActivityManager: Killing 5521:et.bula.spike.hub_lan_spike/u0a191 (adj 200): crash

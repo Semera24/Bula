@@ -1,0 +1,4 @@
+12-19 16:51:01.188   511   783 I ActivityManager: Process et.bula.spike.hub_lan_spike (pid 5268) has died: fg  TOP 
+12-19 16:51:01.272   511   783 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 1000ms for start-requested
+12-19 16:51:03.330  5521  5521 I BulaHub : engine started in 503 ms, sticky_restart=true
+12-19 16:51:03.572  5521  5521 I flutter : BULASPIKE {"kind":"hub_started","port":8443,"seq":6600,"boot_count":4,"journal_open_ms":134,"committed":6600}

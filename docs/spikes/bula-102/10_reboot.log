@@ -1,0 +1,7 @@
+    34.899   514   543 I TransparencyService: Boot completed. Getting VBMeta Digest.
+    34.899   514   543 I TransparencyService: Boot completed. Collecting biometric system properties.
+    88.747  3624  3624 I BulaHub : android.intent.action.BOOT_COMPLETED, hub_enabled=true
+    91.674  3624  3624 I BulaHub : engine started in 2461 ms, sticky_restart=false
+    92.672  3624  3624 I flutter : BULASPIKE {"kind":"hub_started","port":8443,"seq":7987,"boot_count":6,"journal_open_ms":705,"committed":7987}
+    94.746   514  2034 I BroadcastQueue: BOOT_COMPLETED_BROADCAST_COMPLETION_LATENCY_REPORTED action:android.intent.action.LOCKED_BOOT_COMPLETED dispatchLatency:770 completeLatency:59384 dispatchRealLatency:770 completeRealLatency:59384 receiversSize:7 userId:0 userType:android.os.usertype.full.SYSTEM
+   103.074   514  1873 I BroadcastQueue: BOOT_COMPLETED_BROADCAST_COMPLETION_LATENCY_REPORTED action:android.intent.action.BOOT_COMPLETED dispatchLatency:-40276 completeLatency:62798 dispatchRealLatency:-40276 completeRealLatency:62798 receiversSize:112 userId:0 userType:android.os.usertype.full.SYSTEM

@@ -1,11 +1,11 @@
 # Bula progress
 Initial state: requirements packet only; not yet implemented.
-Current phase: 0 — report delivered, awaiting owner approval.
+Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate pending; awaiting owner review.
 | Task | Status | Evidence | Blocker | Next action |
 |---|---|---|---|---|
 | BULA-000 | Done (design only) 2026-12-19 | docs/phase0/00–07; environment check commands listed in 00 §1 | owner decisions D-01…D-14 | owner + independent review |
-| BULA-101 | Not started | — | approval D-01 | skeleton + CI |
-| BULA-102 (Spike A) | Not started | — | approval D-02, devices D-06 | hub LAN spike |
+| BULA-101 | Done 2026-12-19 | scripts/check.ps1 ALL CHECKS PASSED (hub_core 15/15, staff 1/1, analyze clean) | — | owner review |
+| BULA-102 (Spike A) | Emulator + PC part done 2026-12-19; physical gate PENDING | docs/spikes/BULA-101_102_REPORT.md, docs/spikes/bula-102/ | no physical device; SDK 37 download needs approval | physical run per report §6; fixes F-1…F-4 |
 
 ## 2026-12-19 — BULA-000 Phase 0
 - Read README, CLAUDE.md, START_WITH_CLAUDE.md, docs/01–07, PROGRESS.
@@ -14,3 +14,10 @@ Current phase: 0 — report delivered, awaiting owner approval.
 - Web checks: Android local network permission page; Google Play SMS policy pages.
 - No production code, no installs, no paid services.
 - Known limitations: see docs/phase0/00_PHASE0_REPORT.md §9.
+
+## 2026-12-19 — Phase 0 rev 1 + BULA-101 + BULA-102
+- Owner approved D-01…D-14 with 14 review corrections; folded into docs/phase0/02 §8, 03 §5, 04 §2–4, 07 (Spike B networking).
+- BULA-101: packages/hub_core (pure Dart), apps/staff skeleton, scripts/check.ps1. All packages resolved offline from the local cache; nothing installed or downloaded.
+- BULA-102: spike app (foreground service specialUse + boot/update receiver), desktop hub, load client, cutting proxy, fault scripts. ~9,500 commands on emulator hub + 1,000 on Windows hub, 0 lost, 0 double effects. Results and failures in docs/spikes/BULA-101_102_REPORT.md.
+- Failures/open: repeated crash with visible screen leaves the hub stopped (F-2); reboot recovery ~58 s after boot-completed on emulator (F-3); physical devices, API 37 permission, Samsung battery, PIN-locked reboot not tested.
+- Git: committed locally only. Not pushed (repository is public; owner to confirm visibility).
