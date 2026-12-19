@@ -8,7 +8,7 @@ Estimates are working days for one developer with Claude, ranges not promises.
 
 Run only after approval. None installs anything or opens a public port.
 
-**SPIKE-A — Android hub on LAN (1.5–2 d).** Needs: 2 Android devices on the same
+**SPIKE-A — Android hub on LAN (1.5–2 d).** Rev 1: the commands actually used are in `tools/spikes/hub_lan/scripts/` and `docs/spikes/BULA-101_102_REPORT.md` §8; the block below is the original plan. Needs: 2 Android devices on the same
 Wi-Fi (e.g. dev_api34 emulator + owner's A36 is NOT enough for real LAN; ideally
 2 physical tablets/phones), router with internet unplugged.
 ```powershell
@@ -25,13 +25,17 @@ Measures: 500 commands client→hub, p50/p95 latency, lost/duplicated = 0, recov
 time after reboot, screen-off survival, behaviour with target SDK 36 vs 37.
 Pass rule in `02_ARCHITECTURE_AND_SYNC.md §2.2`.
 
-**SPIKE-B — cloud relay + ACK + expiry (1–1.5 d).** Needs PHP 8.4/Composer/PostgreSQL
-or Docker (approval D-04). Laravel app on the PC on `127.0.0.1` only; hub spike
-long-polls it; kill network → request expires; reconnect → no stale order.
-```powershell
-composer create-project laravel/laravel tools\spikes\relay_api
-php artisan serve --host=127.0.0.1 --port=8800
-```
+**SPIKE-B — cloud relay + ACK + deadlines (1–1.5 d).** Needs PHP 8.4/Composer/PostgreSQL 17
+(D-04 chosen; install needs separate approval). Rev 1 networking (correction 11):
+a physical phone cannot reach the PC's `127.0.0.1`. Options, choose at approval:
+(a) **emulator only** — hub app in the emulator reaches the PC through the
+emulator's host alias `10.0.2.2`, Laravel bound to `127.0.0.1`; (b) **physical
+phone over USB** — `adb reverse tcp:8800 tcp:8800` so the phone's own
+`127.0.0.1:8800` tunnels to the PC, still nothing on the LAN; (c) LAN test only
+with the Windows firewall rule limited to the private network and the test
+port, removed afterwards (needs explicit approval). Tests: accept deadline vs
+ACK timeout, lost ACK → `unknown_awaiting_hub` → reconciled `accepted`, no
+duplicate on resubmit.
 
 **SPIKE-C — SMS receiver structured-only (1 d).** Owner's physical Android with a
 SIM; controlled real payments of small amounts sent by the owner (owner decides

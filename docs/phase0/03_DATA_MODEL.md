@@ -159,3 +159,80 @@ Derived (views, never stored): `bill_total = Σ(qty×unit_price) + Σ approved a
   tested rollback in dev/staging.
 - `shared/contracts` version number bumps with any event shape change; hub and
   cloud accept N and N−1.
+
+---
+
+## 5. Revision 1 — review corrections (19 Dec 2026)
+
+These replace the earlier rows where they conflict.
+
+### 5.1 Merchant payment destination (correction 7)
+`merchant_accounts` gains:
+| Column | Note |
+|---|---|
+| destination_kind | phone_wallet / bank_account / till_or_merchant_code |
+| destination_value_enc | **full** number/code, encrypted at rest (hub key; cloud KMS-style key) |
+| destination_display_masked | for lists, reports, staff screens |
+| holder_name | as the provider shows it to payers |
+| state | draft → pending_owner_approval → active → retired |
+| approved_by, approved_at, owner_reauth_at | owner re-authentication required |
+| effective_from | changes visible on all devices with a 24 h banner |
+The full destination is decrypted only for: the customer pay screen of an open,
+code-verified session; the printed table card the owner chooses to print; the
+owner's settings screen. Never in logs, exports for staff, or kitchen data.
+Payments keep `merchant_account_id` + a snapshot of the masked destination.
+
+### 5.2 Historical tax and bill revisions (correction 8)
+- New `tax_profiles` (append-only): tax_mode, tax_bp, service_charge_bp,
+  service_charge_base (items / items_after_discount), tax_on_service_charge
+  (bool), rounding_rule (santim / 0.50 / 1 birr, half-up), valid_from.
+- `bills` gains `tax_profile_id` (snapshot at bill creation) and `revision`.
+- New `bill_revisions`: bill_id, revision, subtotal, discounts, service_charge,
+  tax, rounding_adjustment, total (all santim), reason, created_by. Totals are
+  computed and **stored** per revision; completed (finalized/settled) bills are
+  never recalculated with current settings.
+- New `fiscal_references`: bill_id, kind (fiscal_receipt / e_invoice /
+  manual_cash_register), external_number, device_or_system_id, issued_at,
+  recorded_by; UNIQUE(branch_id, kind, external_number).
+
+### 5.3 Purchases, receipts and supplier payments (correction 9)
+Three separate facts:
+- **Incurred** — `supply_purchases` (+ lines): what was bought and owed. Creates
+  one *accrued* expense record (`expenses.source = supply_purchase`,
+  UNIQUE(purchase_id)) used for the "expenses incurred" report.
+- **Received** — `supply_receipts` (+ lines): physical quantities, no money.
+- **Paid** — new `supplier_payments`: purchase_id (or supplier_id for
+  on-account), amount_santim, method, paid_at, cash_movement_id NULL, reference.
+  Σ payments per purchase ≤ purchase total (+ approved adjustments); partial
+  payments allowed; `paid_state` derived, not stored.
+Cash reports count only `supplier_payments` that left the drawer; incurred
+expense reports count the purchase once. Manual non-supply expenses also split
+into incurred (`expenses`) and paid (`expense_payments`) so nothing is counted
+twice.
+
+### 5.4 Kitchen quantities, refunds and actors (correction 10)
+- Partial kitchen quantities: `kitchen_item_events` gains `qty` (int ≥ 1,
+  ≤ line qty). A line of 3 can be 2 ready + 1 rejected. Invariant: for each line,
+  Σ qty by terminal state (served + rejected + returned + cancelled) ≤ line qty;
+  the line's display state is derived from these counts.
+- Refund / reversal invariants:
+  1. Σ refunds + Σ active allocations + Σ active extras (tip/change) per payment
+     ≤ payment amount. To refund money already allocated to a bill, reverse that
+     allocation first (with approval); the remainder can never go negative.
+  2. A reversal row references exactly one original row, same amount with
+     opposite sign; an original can be reversed once (UNIQUE(reversal_of_id)).
+  3. Reversing an allocation re-opens the bill's outstanding amount; reversing a
+     payment first requires reversing its allocations, tips and extras.
+  4. A tip already settled to a waiter cannot be reversed without a matching
+     negative settlement line (recorded debt to the waiter), approved by owner.
+  5. Rejected/returned kitchen items never change money by themselves; only an
+     approved `bill_adjustment` does.
+- Actor types: `actor_kind` (staff / guest / system / cloud_owner) on orders,
+  events and audit rows; guest actors carry `guest_session_id` and are limited as
+  in 02 §8.3.
+
+### 5.5 Sync identity (correction 4)
+`events`, `outbox_events`, `command_results` and cloud `sync_checkpoints` all
+carry `writer_generation`; event primary key `(hub_id, writer_generation, seq)`.
+New `hub_generations`: hub_id, generation, started_at, retired_at, retired_by,
+reason, backup_id.

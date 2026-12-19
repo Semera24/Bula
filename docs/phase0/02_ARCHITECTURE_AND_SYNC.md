@@ -78,10 +78,17 @@ Proposed measures (all must be shown working in Spike A):
 `ACCESS_LOCAL_NETWORK` grant (blocked by default); legacy targets get a temporary
 implicit grant; connections to IPs resolved through `NsdManager` do not need it
 ([developer.android.com/privacy/local-network-permission](https://developer.android.com/privacy/local-network-permission)).
-Plan: clients discover the hub through NSD (mDNS service `_bula._tcp`), request
-the permission at setup with an explanation screen, and Spike A tests both the
-server side and the client side on an Android 17 device (owner's Galaxy A36 runs
-Android 17). Whether a *listening* socket needs the grant is **not yet verified**.
+**Rev 1 (review correction 1):** the official page also covers *accepting
+incoming* TCP connections, so the **hub needs the grant too**, not only clients.
+Plan: hub and every client request `ACCESS_LOCAL_NETWORK` at setup with an
+explanation screen once the app targets API 37; clients discover the hub through
+NSD (mDNS `_bula._tcp`). Tests required for both hub and client: grant, denial
+(app shows a blocking "Local network permission needed" card, never a silent
+failure) and revocation while running (Settings → revoke → server/client detect
+and show the card). The `am compat disable RESTRICT_LOCAL_NETWORK` flag is a
+debugging aid only and is **not** evidence of production compatibility.
+Targeting API 37 needs SDK platform 37 (not installed) — download only after
+owner approval; until then spikes target API 36 and the API 37 gate stays pending.
 
 ### 2.2 Fallback hub (if Spike A fails)
 
@@ -158,9 +165,15 @@ tests run on both sides.
 ```
 
 Hub processing, all inside ONE SQLite transaction:
-1. If `command_id` exists in `command_results` → return the stored result
-   (replay-safe; 100 resends = 1 effect).
-2. Verify device active, actor PIN session valid, role permission, tenant/branch.
+1. Verify device authenticated and active, actor PIN session valid, role
+   permission for the command type, tenant/branch scope. **This happens before
+   any idempotency lookup** (rev 1, correction 2), so a revoked device or a
+   wrong-tenant caller never receives a cached result.
+2. If `command_id` exists in `command_results`: it is bound to the original
+   `(device_id, actor_user_id, tenant_id, branch_id, type, payload_sha256)`.
+   Same binding → return the stored result (`duplicate`; 100 resends = 1 effect).
+   Different binding → `409 idempotency_conflict`, nothing returned from the
+   original result.
 3. Verify `expected_revision` equals current; else `409 STALE` + fresh entity.
 4. Validate business rules (session open, item available, allocation ≤ payment …).
 5. Write domain rows, bump revision, append `events` (hub sequence `seq`), write
@@ -269,3 +282,86 @@ To install later, with approval: PHP 8.4 + Composer + PostgreSQL 17 (local) —
 or Docker Desktop instead of all three. Node 26 / npm 11 is present for Vue.
 
 Exact package versions are chosen in BULA-101 against Flutter 3.50.3 and recorded.
+
+---
+
+## 8. Revision 1 — independent review corrections (19 Dec 2026)
+
+These sections **replace** the earlier text where they conflict.
+
+### 8.1 Guest order deadlines (replaces §4.5 steps 4–7; correction 3)
+
+Two separate clocks:
+- **Acceptance deadline** `accept_by` (created + 3 min): the hub must not start
+  committing a guest request after `accept_by` (hub clock, with the cloud's
+  `accept_by` carried in the signed item). Late arrivals → hub returns `expired`.
+- **Acknowledgement timeout**: how long the cloud waits for the hub's answer
+  before it changes what the customer sees. It does **not** decide the outcome.
+
+Cloud request states: `pending` → `accepted` | `rejected` | `needs_confirmation`
+| `expired_unprocessed` | `unknown_awaiting_hub`.
+- Hub answer `accepted` / `rejected` / `expired` is final and wins.
+- If `accept_by` passes with no hub answer, the cloud shows the customer
+  **"We could not confirm your order. Please ask your waiter before ordering
+  again."** — state `unknown_awaiting_hub`, *not* "expired", and **no resubmit
+  button** for that cart (prevents duplicate orders).
+- The hub records every guest request it handled in `guest_request_results`
+  (request_id → accepted/rejected/expired + order_id) and pushes these in the
+  normal outbox stream. When the link returns, the cloud reconciles: an
+  `unknown_awaiting_hub` request becomes `accepted` (with order number) or
+  `expired_unprocessed`. A committed order is never marked expired.
+- The hub is idempotent per `guest_request_id` (UNIQUE on orders), so a
+  re-delivered request returns the same result.
+- The waiter's lobby view shows guest orders with a "QR" badge, so the waiter
+  can tell the customer the order is in the kitchen even if the cloud has not
+  heard back yet.
+
+### 8.2 Writer generation and hub replacement (replaces §2.3 paragraph and §4.4 identity; correction 4)
+
+- Event identity is `(hub_id, writer_generation, seq)`; `seq` restarts at 1 in a
+  new generation. Outbox batches, cloud checkpoints and conflict checks all use
+  the triple. Device sessions carry the generation they paired with.
+- Cloud rejection of an old generation is a safety net only. It cannot stop two
+  local writers while offline, so replacement is a procedure:
+  1. **Deactivate / isolate the old hub**: if reachable, owner taps "Retire this
+     hub" (it stops accepting commands, flushes outbox, marks itself read-only).
+     If lost/broken, owner marks it retired in owner web; its device key is
+     revoked.
+  2. **New hub** restores the latest backup → gets `writer_generation + 1` and a
+     **new TLS certificate and hub key**.
+  3. **All clients must re-pair** (their pinned cert no longer matches), so a
+     client can never talk to the old hub and the new hub at the same time.
+  4. **Unsynchronised records** of the old generation (outbox not acknowledged
+     by the cloud, and anything after the backup point) are listed in a
+     reconciliation screen: imported as late entries with manager review, or
+     marked lost with a reason. Never merged silently.
+  5. If the old hub ever comes back online, the cloud and every re-paired
+     client refuse it, and it shows "This hub was retired on <date>".
+
+### 8.3 Role-scoped snapshots and streams (correction 10)
+
+- The hub builds each stream per device role and actor permission: kitchen gets
+  tickets/items only (no prices, totals, payments, tips, staff PIN or device
+  data); POS-waiter gets own-table orders without payment detail; cashier gets
+  bills and payments; nobody receives authentication material over the stream.
+- Snapshots (initial load and resync) use the same filter as live events.
+- Guest actors (cloud-relayed) can only: submit order lines for their bound
+  session, request waiter/bill, mark "I have paid" (a note, not a payment).
+  They can never act on payments, prices, other sessions or staff data.
+
+### 8.4 Security verification across both hosts (correction 12)
+
+Before freezing the hub decision, verify on Android **and** the desktop fallback:
+key storage (Android Keystore / Windows DPAPI), pinned TLS with normal
+verification replaced only by an exact-pin check (never "accept any
+certificate"), encrypted database feasibility (SQLCipher or app-level encryption
+— chosen in BULA-104), and an encrypted backup → restore → identical totals drill.
+
+### 8.5 Repository and dependency rules (corrections 13–14)
+
+- The GitHub repository is public. **No push** of code or anything sensitive
+  until the owner confirms visibility; work is committed locally only.
+- Dependency versions are verified by actually resolving them (`flutter pub get`)
+  against Flutter 3.50.3 / Dart 3.14.3 and recorded in PROGRESS. Spike commands
+  are recorded exactly as run. Downloading SDK platform 37 / an API 37 system
+  image needs approval.

@@ -40,3 +40,17 @@ Full list with recommendations: docs/phase0/00_PHASE0_REPORT.md §4 (D-01 … D-
 ## Sources added in Phase 0
 - Android local network permission (ACCESS_LOCAL_NETWORK enforced for target SDK 37+): https://developer.android.com/privacy/local-network-permission
 - Google Play permissions declaration / exceptions: https://support.google.com/googleplay/android-developer/answer/9047303
+
+## Owner decisions (19 Dec 2026, after independent review)
+D-01 conditional approve (Android hub first, pure Dart hub_core, Windows/Linux fallback) · D-02 spikes approved · D-03 verbal fallback accepted · D-04 native PHP 8.4 + Composer + PostgreSQL 17, install only when needed with separate approval · D-05 waiters' own authorised phones allowed · D-06 A36 + emulator + another device if available, no purchases · D-07 copy reviewed Weraje Ale code only · D-08 synthetic fixtures only in Git · D-09 no printer integration; PDF bills + outage sheet · D-10 accountant pending · D-11 no hosting purchase yet · D-12 identity in Phase 1, no domain yet · D-13 price at pilot · D-14 configurable cutoff, default 04:00, staff closes visits.
+Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository is public: no push of code until the owner confirms visibility.
+
+## BULA-102 proposals (awaiting review)
+- P-09 Event-stream clients must resume from last seq; kitchen shows "reconnecting" < 3 s before "disconnected".
+- P-10 Hub runs in its own Android process with a watchdog that restarts a stopped service (spike showed a repeated crash leaves it stopped).
+- P-11 TLS private key generated in software, stored encrypted by an Android Keystore / Windows DPAPI key (dart:io cannot use non-exportable Keystore keys).
+- P-12 Decide Direct Boot vs "unlock tablet after power cut" for hub start-up.
+- P-13 Spike measurements use profile/release builds only.
+
+## Sources added
+- Android local network permission (hub accepting incoming connections also needs ACCESS_LOCAL_NETWORK at target SDK 37+), per owner's review of https://developer.android.com/privacy/local-network-permission (not re-fetched by Claude in this task).

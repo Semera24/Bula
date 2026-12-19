@@ -39,10 +39,10 @@ SMS. Proposed design:
    `{event_id, provider, rule_id, rule_version, amount_santim, txn_ref,
    payer_name, payer_phone_masked, sms_time, received_at, merchant_account_hint}`.
 3. Unrecognised message from a payment sender → metadata only:
-   `{sender, length, received_at, sha256(body+device salt)}` — no text. A
-   diagnostic "capture for rule building" mode can be switched on by the owner for
-   10 minutes; captured text is kept only on the phone, balance-masked,
-   auto-deleted after 24 h, and never synced.
+   `{sender, length, received_at}` plus a counter. **No body, masked or not, is
+   ever persisted — in normal or any diagnostic mode** (rev 1, correction 5).
+   New rules are built only from synthetic fixtures and from real samples the
+   owner collects privately, with consent, outside the app and outside Git.
 4. Outgoing, failed, airtime, promo → dropped (count only). Reversal notices →
    `review_needed` event, never auto-reversal.
 5. WorkManager (expedited) delivers queued events to the hub over LAN; if hub not
@@ -74,15 +74,16 @@ provider statement total" for the owner.
 | `standard` flavor | none (manual payments only) | Google Play eligible; also direct APK |
 | `sms` flavor | `RECEIVE_SMS` only (no READ_SMS, no inbox reading) | direct APK (as Weraje Ale) first |
 
-Google Play: SMS permissions are restricted to default handlers or listed
-exception categories; "SMS-based money management" appears as an exception
-category, with a Play Console declaration and Google approval, no guarantee
+Google Play (rev 1, correction 6): the official SMS policy lists `RECEIVE_SMS`
+among the permissions eligible for the SMS-based money management / financial
+transaction exceptions. A Play Console declaration and Google approval remain
+mandatory for any Play distribution, with no guarantee. Direct APK distribution
+must still meet Android runtime-permission rules, APK signing (v2/v3 scheme,
+key kept outside Git) and a safe update path
 ([Play policy 10208820](https://support.google.com/googleplay/android-developer/answer/10208820?hl=en),
 [9047303](https://support.google.com/googleplay/android-developer/answer/9047303)).
 A preview of an updated article says changes take effect 27 Jan 2027 — re-check
-before any Play submission. Exact permission coverage of that exception was not
-confirmed from the search results; the Play Console declaration form is the
-authority.
+before any Play submission.
 
 ## 5. Provider catalogue and links
 
