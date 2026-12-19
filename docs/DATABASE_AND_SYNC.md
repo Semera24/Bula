@@ -124,6 +124,10 @@ Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the othe
   - checks row-level security across two tenants;
   - checks that PostgreSQL's own constraints refuse bad money and states.
 - The cloud ingest is async (`SyncDb` returns futures), as a real PostgreSQL driver is.
+- `dart run tool/pg_seed_dev.dart` (from `packages/hub_core`) rebuilds the browsable database `bula_dev`:
+  - the cloud schema;
+  - two demo tenants;
+  - one demo café's day, run on a real hub and synced through the cloud ingest. One visit is closed and paid. Another is open, with its order in the kitchen and partly paid in cash.
 
 ## Not yet proven
 

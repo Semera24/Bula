@@ -80,3 +80,9 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Cloud ingest is now async (`SyncDb` futures), as a real driver is.
 - A36: prototype release APK reinstalled (SHA-256 23039619…, no source change since the build); `dumpsys battery reset` done.
 - `scripts/check.ps1` all passed. Local commit only; not pushed.
+
+## 2026-12-20 — Bula bowl mark (D-28) + pgAdmin dev database
+- Brand mark: illustrated bowl of bula with spiced butter replaces the coffee bean and the letter mark (launcher incl. themed icon, splash, legacy mipmaps, web favicon/icons/loader, in-app mark). Web title and manifest now "Bula".
+- Prototype: analyze clean, 27 tests pass. Release APK 49.7 MB, SHA-256 a540590c…8ada5, installed on the A36; the new mark was checked on the A36 start screen and the web sign-in page.
+- `bula_dev` PostgreSQL database seeded for pgAdmin (`tool/pg_seed_dev.dart`).
+- Local commit only; not pushed.

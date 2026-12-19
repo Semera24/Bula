@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- Bula mark: a bowl of bula (enset porridge) with spiced butter in the
+       well, after the owner's reference photo. 108 x 108 grid = Android
+       adaptive icon; the art stays inside the 66-unit safe circle.
+       Same shapes as res/drawable/ic_bula_mark.xml and BulaMarkPainter. -->
+  <!-- back of the bowl, seen behind the porridge -->
+  <ellipse cx="54" cy="60" rx="30" ry="6" fill="#D8D1C7"/>
+  <!-- porridge mound -->
+  <path fill="#DCC7A8" d="M26,60 C28,46 38,32 54,32 C70,32 80,46 82,60 Z"/>
+  <path fill="#C2A784" d="M68,36 C76,42 80,50 82,60 L76,60 C76,51 73,43 68,36 Z"/>
+  <circle cx="38" cy="56" r="0.7" fill="#B9A084"/>
+  <circle cx="66" cy="57" r="0.7" fill="#B9A084"/>
+  <!-- spiced butter glaze with drips -->
+  <path fill="#B8641E" d="M32,45 C37,35 45,30 54,30 C63,30 71,34 76,44 C73,46 72,50 69,48 C67,46 66,51 63,50 C60,49 59,53 56,51 C53,49 51,53 48,50 C45,48 43,51 41,48 C38,45 35,49 32,45 Z"/>
+  <path fill="#B8641E" d="M43,49 C43,55 45,57 46.5,54 C47,52 46,50 45.5,49 Z"/>
+  <path fill="#B8641E" d="M61,50 C61,56 63,58 64.5,55 C65,53 64,51 63.5,50 Z"/>
+  <path fill="#D9893A" d="M38,40 C42,35 48,33 53,33 C48,35 44,37 41,41 Z"/>
+  <!-- the butter well -->
+  <ellipse cx="54" cy="37" rx="9" ry="3.6" fill="#4E2210"/>
+  <ellipse cx="51" cy="36.2" rx="3" ry="1" fill="#7A3A16"/>
+  <!-- front of the bowl -->
+  <path fill="#FFFFFF" d="M24,60 C32,64 42,66 54,66 C66,66 76,64 84,60 C83,77 71,85 54,85 C37,85 25,77 24,60 Z"/>
+  <path fill="#E4DED6" d="M71,64.5 C77,63.4 81,62 84,60 C83,73 76,81 63,84.3 C72,78 75,71 71,64.5 Z"/>
+</svg>

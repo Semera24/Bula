@@ -1,6 +1,6 @@
 {
-    "name": "bula_prototype",
-    "short_name": "bula_prototype",
+    "name": "Bula",
+    "short_name": "Bula",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#4A2C21",

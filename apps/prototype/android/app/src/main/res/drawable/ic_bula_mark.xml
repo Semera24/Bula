@@ -1,19 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bula mark: a teff-gold coffee bean on roasted coffee. Drawn inside the
-     adaptive-icon safe zone (66dp circle in a 108dp canvas). -->
+<!-- Bula mark: a bowl of bula (enset porridge) with spiced butter in the
+     well. Generated from brand/bula_bowl.svg (same 108 grid). The art stays
+     inside the adaptive-icon safe zone (66dp circle in a 108dp canvas). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:rotation="-30" android:pivotX="54" android:pivotY="54">
-        <path
-            android:fillColor="@color/bula_gold"
-            android:pathData="M36,54 A18,24 0 1,1 72,54 A18,24 0 1,1 36,54 Z" />
-        <path
-            android:strokeColor="@color/bula_coffee"
-            android:strokeWidth="4"
-            android:strokeLineCap="round"
-            android:pathData="M54,32 C45,45 63,63 54,76" />
-    </group>
+    <path
+        android:fillColor="#D8D1C7"
+        android:pathData="M24,60 A30,6 0 1,0 84,60 A30,6 0 1,0 24,60 Z" />
+    <path
+        android:fillColor="#DCC7A8"
+        android:pathData="M26,60 C28,46 38,32 54,32 C70,32 80,46 82,60 Z" />
+    <path
+        android:fillColor="#C2A784"
+        android:pathData="M68,36 C76,42 80,50 82,60 L76,60 C76,51 73,43 68,36 Z" />
+    <path
+        android:fillColor="#B9A084"
+        android:pathData="M37.3,56 A0.7,0.7 0 1,0 38.7,56 A0.7,0.7 0 1,0 37.3,56 Z" />
+    <path
+        android:fillColor="#B9A084"
+        android:pathData="M65.3,57 A0.7,0.7 0 1,0 66.7,57 A0.7,0.7 0 1,0 65.3,57 Z" />
+    <path
+        android:fillColor="#B8641E"
+        android:pathData="M32,45 C37,35 45,30 54,30 C63,30 71,34 76,44 C73,46 72,50 69,48 C67,46 66,51 63,50 C60,49 59,53 56,51 C53,49 51,53 48,50 C45,48 43,51 41,48 C38,45 35,49 32,45 Z" />
+    <path
+        android:fillColor="#B8641E"
+        android:pathData="M43,49 C43,55 45,57 46.5,54 C47,52 46,50 45.5,49 Z" />
+    <path
+        android:fillColor="#B8641E"
+        android:pathData="M61,50 C61,56 63,58 64.5,55 C65,53 64,51 63.5,50 Z" />
+    <path
+        android:fillColor="#D9893A"
+        android:pathData="M38,40 C42,35 48,33 53,33 C48,35 44,37 41,41 Z" />
+    <path
+        android:fillColor="#4E2210"
+        android:pathData="M45,37 A9,3.6 0 1,0 63,37 A9,3.6 0 1,0 45,37 Z" />
+    <path
+        android:fillColor="#7A3A16"
+        android:pathData="M48,36.2 A3,1 0 1,0 54,36.2 A3,1 0 1,0 48,36.2 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,60 C32,64 42,66 54,66 C66,66 76,64 84,60 C83,77 71,85 54,85 C37,85 25,77 24,60 Z" />
+    <path
+        android:fillColor="#E4DED6"
+        android:pathData="M71,64.5 C77,63.4 81,62 84,60 C83,73 76,81 63,84.3 C72,78 75,71 71,64.5 Z" />
 </vector>

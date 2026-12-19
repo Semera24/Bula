@@ -86,6 +86,8 @@ Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository i
 - D-26 (2026-12-19, owner: "it should be the same with the web app for sync … I will use Zergaw cloud server … a nice RDBMS") One schema for hub and cloud, generated from `packages/hub_core/lib/src/schema.dart`: SQLite on the hub, PostgreSQL on a Zergaw **Cloud Server** (VPS) for the cloud (D-04's PostgreSQL stands; Zergaw shared hosting does not fit). Events are the sync unit; the cloud projects them with the same Dart rules. Details: `docs/DATABASE_AND_SYNC.md`.
 - D-27 (proposed, owner to decide) Cloud API in Dart instead of PHP/Laravel (D-04), so the cloud runs the hub's own command, money and projection code instead of a second copy in PHP. Web apps in Flutter web. Until decided, everything built is language-neutral SQL plus Dart rules.
 
+- D-28 (2026-12-20, owner: "Bula is a kind of Ethiopian food … remove the coffee logo") The brand mark is an illustrated bowl of bula with spiced butter in the well, after the owner's reference photo. It replaces the coffee bean (launcher, themed icon, splash) and the letter mark in the app. Source: `apps/prototype/brand/bula_bowl.svg`. The Android vector, the Flutter painter (`tools/prototype/gen_bula_mark.py`) and the PNG icons (`tools/prototype/render_icons.mjs`) are generated from it. The roasted-brown brand colour stays.
+
 ## Sources added (BULA-104)
 - sqlite3 package docs and hook options (README, doc/hook.md) from https://pub.dev/packages/sqlite3 version 3.9.3; release binaries and sizes from https://github.com/simolus3/sqlite3.dart/releases/tag/sqlite3-3.9.3, fetched 19 Dec 2026.
 

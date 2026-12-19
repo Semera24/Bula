@@ -4,33 +4,55 @@ import '../app/access.dart';
 import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
+import 'bula_mark_art.dart';
 
 /// The Bula mark: a coffee bean split like the Ge'ez letter ቡ's stroke.
+/// The Bula mark: a bowl of bula with spiced butter (brand/bula_bowl.svg),
+/// on a rounded tile. [light] is for dark headers: a warm cream tile.
 class BulaMark extends StatelessWidget {
   const BulaMark({super.key, this.size = 36, this.light = false});
   final double size;
   final bool light;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: light ? Colors.white : BulaColors.coffee,
-      borderRadius: BorderRadius.circular(size * 0.32),
-    ),
-    alignment: Alignment.center,
-    child: Text(
-      'ቡ',
-      style: TextStyle(
-        color: light ? BulaColors.coffee : BulaColors.gold,
-        fontSize: size * 0.56,
-        fontWeight: FontWeight.w800,
-        height: 1.1,
-        fontFamilyFallback: const ['Noto Sans Ethiopic', 'Nyala', 'Ebrima'],
+  Widget build(BuildContext context) => Semantics(
+    label: 'Bula',
+    image: true,
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: light ? const Color(0xFFF4E2C2) : BulaColors.coffee,
+        borderRadius: BorderRadius.circular(size * 0.26),
       ),
+      child: CustomPaint(painter: const _BulaMarkPainter()),
     ),
   );
+}
+
+class _BulaMarkPainter extends CustomPainter {
+  const _BulaMarkPainter();
+
+  /// Share of the 108 grid shown in the tile (same as the web icons).
+  static const _zoom = 0.78;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / (108 * _zoom);
+    canvas
+      ..save()
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(scale)
+      ..translate(-54, -54);
+    final paint = Paint()..isAntiAlias = true;
+    for (final (color, path) in bulaMarkShapes) {
+      canvas.drawPath(path, paint..color = color);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BulaMarkPainter oldDelegate) => false;
 }
 
 class BulaWordmark extends StatelessWidget {

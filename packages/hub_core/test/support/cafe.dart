@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:hub_core/hub_core.dart';
-import 'package:test/test.dart';
 
 const tenant = 'tenant-a';
 const branch = 'branch-a';
@@ -151,8 +150,12 @@ class Cafe {
   }
 }
 
-void ok(CommandResult r) =>
-    expect(r.status, CommandStatus.ok, reason: r.message);
+/// Fails (in a test or a tool) unless [r] committed.
+void ok(CommandResult r) {
+  if (r.status != CommandStatus.ok) {
+    throw StateError('expected ok, got ${r.status.name}: ${r.message}');
+  }
+}
 
 /// A full visit: open, order (2 × buna, 1 × shai), kitchen ready, served,
 /// paid by telebirr with a tip, closed. Total 127.33 birr.
