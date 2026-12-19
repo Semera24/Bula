@@ -1,0 +1,12 @@
+15:27:29 exact_alarm_appop: No operations.
+Default mode: default
+15:27:29 hub_pid=31101 ui_pid=30903; am crash :hub
+15:27:32 ready_after_s=1.7 hub_pid=31291
+2026-12-19T15:28:32.900Z pid=31101 hub_failure reason=uncaught:CrashedByAdbException recent=1 crash_loop=false
+2026-12-19T15:28:34.150Z pid=31291 service_start reason=sticky_restart manual=false
+2026-12-19T15:28:34.419Z pid=31291 engine_started ms=258
+2026-12-19T15:28:34.553Z pid=31291 hub_ready {"port":8443,"bind":"127.0.0.1","seq":5000,"boot_count":7,"ready":true,"journal_open_ms":81,"ready_ms":114,"committed":5000}
+12-19 18:28:32.925  2617  6950 I ActivityManager: Process et.bula.spike.hub_lan_spike:hub (pid 31101) has died: prcp FGS (191,3116)
+12-19 18:28:32.927  2617  6950 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 1000ms for start-requested marsRetrictRestart:false
+12-19 18:28:32.927  2617  6950 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 1000ms for start-requested
+12-19 18:28:33.941  2617  2974 I ActivityManager: Start proc 31291:et.bula.spike.hub_lan_spike:hub/u0a342 for started-service {et.bula.spike.hub_lan_spike/et.bula.spike.hub_lan_spike.HubService}

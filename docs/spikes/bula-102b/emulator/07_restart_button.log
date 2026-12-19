@@ -1,0 +1,4 @@
+restart button -> ready in 2.0 s
+2026-12-19T15:25:05.074Z pid=6144 service_start reason=restartHub manual=true
+2026-12-19T15:25:06.230Z pid=6144 engine_started ms=1122
+2026-12-19T15:25:06.599Z pid=6144 hub_ready {"port":8443,"bind":"127.0.0.1","seq":9487,"boot_count":13,"ready":true,"journal_open_ms":210,"ready_ms":306,"committed":9487}

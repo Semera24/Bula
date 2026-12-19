@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- BULA-102b: optional exact-alarm watchdog. Denied by default on
+         Android 14+; the app works without it (see AlarmWatchdog.kt). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <application
         android:label="Bula hub spike"
         android:name="${applicationName}"
@@ -36,12 +39,16 @@
         </activity>
         <service
             android:name=".HubService"
+            android:process=":hub"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local restaurant hub: serves orders to kitchen and lobby devices on the LAN" />
         </service>
+        <receiver
+            android:name=".AlarmWatchdog"
+            android:exported="false" />
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

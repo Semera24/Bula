@@ -1,0 +1,17 @@
+15:23:41 exact_alarm_appop: No operations.
+Default mode: default
+15:23:41 hub_pid=6053 ui_pid=; am crash :hub
+15:24:28 ready_after_s=timeout hub_pid=6144
+2026-12-19T15:23:41.446Z pid=6053 hub_failure reason=uncaught:CrashedByAdbException recent=3 crash_loop=true
+2026-12-19T15:23:57.804Z pid=6144 service_start reason=sticky_restart manual=false
+2026-12-19T15:23:57.899Z pid=6144 halted crash_loop
+2026-12-19T15:23:57.998Z pid=6144 service_destroyed
+12-19 18:23:41.488   514  4716 I ActivityManager: Process et.bula.spike.hub_lan_spike:hub (pid 6053) has died: prcp FGS 
+12-19 18:23:41.495   514  4716 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 16000ms for start-requested
+12-19 18:23:57.510   514   552 I ActivityManager: Start proc 6144:et.bula.spike.hub_lan_spike:hub/u0a191 for service {et.bula.spike.hub_lan_spike/et.bula.spike.hub_lan_spike.HubService}
+12-19 18:24:08.029   514   604 D ActivityManager: freezing 6144 et.bula.spike.hub_lan_spike:hub
+                android.title=String (Bula hub stopped)
+2026-12-19T15:23:41.446Z pid=6053 hub_failure reason=uncaught:CrashedByAdbException recent=3 crash_loop=true
+2026-12-19T15:23:57.804Z pid=6144 service_start reason=sticky_restart manual=false
+2026-12-19T15:23:57.899Z pid=6144 halted crash_loop
+2026-12-19T15:23:57.998Z pid=6144 service_destroyed

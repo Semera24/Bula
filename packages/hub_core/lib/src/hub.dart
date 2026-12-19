@@ -217,7 +217,9 @@ class Hub {
   Stream<HubEvent> get events => _events.stream;
 
   /// Opens the hub from its journal (or creates it with [devices] and
-  /// [actors] on first start). Appends a boot record each time.
+  /// [actors] on first start). Does NOT record a boot: a boot is recorded by
+  /// [recordBoot] only once the hub is genuinely serving (see LanServer.start),
+  /// so a failed start (e.g. port already in use) leaves no boot record.
   static Hub open({
     required String journalPath,
     required String hubId,
@@ -255,9 +257,24 @@ class Hub {
       }
     }
     hub.startedAt = clock().toUtc();
-    hub._bootCount++;
-    journal.append({'k': 'boot', 'at': hub.startedAt.toIso8601String()});
+    hub._clock = clock;
     return hub;
+  }
+
+  DateTime Function() _clock = DateTime.now;
+  bool _ready = false;
+
+  /// True once [recordBoot] has run: the hub is accepting connections.
+  bool get ready => _ready;
+
+  /// Durably records that this hub process is now serving. Call once, after
+  /// the server is bound and has answered a self-check.
+  void recordBoot() {
+    if (_ready) throw StateError('boot already recorded');
+    startedAt = _clock().toUtc();
+    _journal.append({'k': 'boot', 'at': startedAt.toIso8601String()});
+    _bootCount++;
+    _ready = true;
   }
 
   void _addDevice(DeviceRecord d) {
@@ -524,6 +541,7 @@ class Hub {
         .length,
     'total_santim': _totalSantim,
     'boot_count': _bootCount,
+    'ready': _ready,
     'commit_ms_p50': _commitPct(0.5),
     'commit_ms_p95': _commitPct(0.95),
     'started_at': startedAt.toIso8601String(),

@@ -1,0 +1,5 @@
+15:27:07 force-stop; exact_alarm_appop: No operations.
+Default mode: default
+15:33:48 after 400 s: ready=yes hub_pid=
+15:33:48 open the app (no start extra)
+15:33:49 ready_after_open_s=0.4

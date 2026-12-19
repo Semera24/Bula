@@ -1,0 +1,4 @@
+2026-12-19T15:19:08.543Z pid=5346 ui_watchdog_restart health_failures=104
+2026-12-19T15:19:09.215Z pid=5732 service_start reason=ui_watchdog manual=false
+2026-12-19T15:19:09.721Z pid=5732 engine_started ms=422
+2026-12-19T15:19:10.034Z pid=5732 hub_ready {"port":8443,"bind":"127.0.0.1","seq":9487,"boot_count":9,"ready":true,"journal_open_ms":181,"ready_ms":257,"committed":9487}

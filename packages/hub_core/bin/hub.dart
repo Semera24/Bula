@@ -38,10 +38,13 @@ Future<void> main(List<String> args) async {
     address: opt('bind') ?? '127.0.0.1',
     port: int.parse(opt('port') ?? '8443'),
     tls: tls,
+    selfCheckPin: cert == null
+        ? null
+        : pinFromPem(File(cert).readAsStringSync()),
   );
   stdout.writeln(
     'hub ${hub.hubId} gen ${hub.writerGeneration} seq ${hub.seq} '
-    'boot ${hub.bootCount} on ${tls == null ? 'http' : 'https'}://'
+    'boot ${hub.bootCount} ready ${server.ready} on ${tls == null ? 'http' : 'https'}://'
     '${opt('bind') ?? '127.0.0.1'}:${server.port}',
   );
 }

@@ -17,7 +17,7 @@ void main() {
     writerGeneration: generation,
     devices: spikeDevices(secret),
     actors: spikeActors,
-  );
+  )..recordBoot();
 
   DeviceRecord dev(String id) => hub.deviceForToken(spikeToken(secret, id))!;
 
@@ -246,5 +246,26 @@ void main() {
         'b': 1,
       }),
     );
+  });
+
+  test('open alone records no boot; recordBoot is once per process', () async {
+    await hub.close();
+    final bare = Hub.open(
+      journalPath: '${dir.path}/journal.jsonl',
+      hubId: spikeHubId,
+      tenantId: spikeTenant,
+      branchId: spikeBranch,
+      devices: spikeDevices(secret),
+      actors: spikeActors,
+    );
+    expect(bare.ready, isFalse);
+    expect(bare.bootCount, 1, reason: 'only the setUp boot is in the journal');
+    bare.recordBoot();
+    expect(bare.ready, isTrue);
+    expect(bare.bootCount, 2);
+    expect(bare.recordBoot, throwsStateError);
+    await bare.close();
+    hub = openHub();
+    expect(hub.bootCount, 3);
   });
 }

@@ -1,6 +1,7 @@
 // Desktop load client for the spike.
 //   dart run bin/load.dart --url https://127.0.0.1:18443 --secret <s>
 //     [--pin <sha256>] [--orders 250] [--device dev-desktop] [--wait-health]
+//     [--workers 4] [--pace-ms N]   (soak: --workers 1 --pace-ms 5000)
 import 'dart:convert';
 import 'dart:io';
 
@@ -37,6 +38,10 @@ Future<void> main(List<String> args) async {
     deviceId: device,
     runId: runId,
     orders: int.parse(opt('orders') ?? '250'),
+    workers: int.parse(opt('workers') ?? '4'),
+    pace: opt('pace-ms') == null
+        ? null
+        : Duration(milliseconds: int.parse(opt('pace-ms')!)),
     log: stdout.writeln,
   );
   stdout.writeln(

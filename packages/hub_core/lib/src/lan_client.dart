@@ -10,6 +10,17 @@ import 'command.dart';
 String certificatePin(X509Certificate cert) =>
     sha256.convert(cert.der).toString();
 
+/// Pin of the first certificate in a PEM file (same value as [certificatePin]
+/// gives for that certificate on the wire).
+String pinFromPem(String pem) {
+  final m = RegExp(
+    r'-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----',
+  ).firstMatch(pem);
+  if (m == null) throw const FormatException('no certificate in PEM');
+  final der = base64.decode(m.group(1)!.replaceAll(RegExp(r'\s'), ''));
+  return sha256.convert(der).toString();
+}
+
 /// Builds an [HttpClient] that trusts exactly one certificate.
 ///
 /// System roots are switched off, so every server certificate reaches

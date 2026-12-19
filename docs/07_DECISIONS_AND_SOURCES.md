@@ -57,3 +57,20 @@ Review corrections 1–14 adopted (see docs/phase0 rev 1 sections). Repository i
 
 ## 19 Dec 2026 (night)
 - Owner: no second Android device available; the two-device private Wi-Fi (WAN off) gate is deferred, not waived. Laptop must stay on library Wi-Fi (the session needs internet), so the phone-hotspot test was not run.
+
+## Owner decisions (19 Dec 2026, review #2)
+- D-15 Android range: minSdk 26; compileSdk/targetSdk 37 after compatibility testing; ARM64 + ARM32 (+ x86_64 for emulators). Waiter/kitchen clients Android 8–17 (8/9 legacy); hub and SMS receiver: Android 12+ with current security updates recommended.
+- D-16 Power cut: the owner unlocks the hub after a reboot. No Direct Boot; financial data protection is not weakened for unattended start-up. Clients show accurate status and recovery steps.
+- D-17 BULA-102b first. BULA-103 (visual prototypes) and BULA-104 (SQLite) may start after review even with the two-device test pending; the private Wi-Fi test without internet stays a mandatory gate before production. Financial-integrity and fault-injection tests are repeated after SQLite replaces the prototype journal. Windows/Linux fallback stays available.
+- D-18 API 37 SDK and additional emulator images: download sizes reported first; install only after approval. Android 17-only permissions are not requested on older Android.
+- D-19 Never claim a watchdog recovers from an Android force-stop.
+- P-10 (own process + watchdog) and P-12 (unlock after power cut) are settled by D-16/BULA-102b; P-13 (profile/release builds for measurements) is adopted.
+
+## BULA-102b proposals (awaiting review)
+- P-14 Crash-loop guard: 3 hub failures in 10 minutes halt automatic restarts until the owner taps Restart. Tunable; chosen so a hub that cannot start stops draining the battery and says so, instead of restarting forever.
+- P-15 The hub's Kotlin crash handler ends its own process after recording the failure (instead of Android's crash path), because Android's repeated-crash handling holds the process ~5 min and then does not restart the service. Cost: no Android system crash report for those crashes; Bula's own failure log replaces it.
+- P-16 Ask the owner, on Android 12+, to grant "Alarms & reminders" for the hub app only if the alarm-watchdog evidence shows it helps on that device; never required.
+- P-17 Load and fault scripts keep one adb-forward port per device (a shared port silently tested the wrong device once; that run was discarded).
+
+## Sources added (BULA-102b)
+- Android SDK repository indexes for download sizes: https://dl.google.com/android/repository/repository2-3.xml and https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml (and -4/-5 variants), fetched 19 Dec 2026.

@@ -1,0 +1,22 @@
+15:34:07 exact_alarm_appop: No operations.
+Default mode: default
+15:34:07 hub_pid=31665 ui_pid=30903; am crash :hub
+15:34:09 first crash ready_after_s=1.6
+15:34:20 hub_pid=32351; second am crash :hub
+15:34:25 ready_after_s=5.0 hub_pid=32400
+2026-12-19T15:35:11.109Z pid=31665 hub_failure reason=uncaught:CrashedByAdbException recent=1 crash_loop=false
+2026-12-19T15:35:12.340Z pid=32351 service_start reason=sticky_restart manual=false
+2026-12-19T15:35:12.458Z pid=32351 engine_started ms=109
+2026-12-19T15:35:12.533Z pid=32351 hub_ready {"port":8443,"bind":"127.0.0.1","seq":5000,"boot_count":10,"ready":true,"journal_open_ms":52,"ready_ms":66,"committed":5000}
+2026-12-19T15:35:23.271Z pid=32351 hub_failure reason=uncaught:CrashedByAdbException recent=2 crash_loop=false
+2026-12-19T15:35:27.506Z pid=32400 service_start reason=sticky_restart manual=false
+2026-12-19T15:35:27.614Z pid=32400 engine_started ms=100
+2026-12-19T15:35:27.689Z pid=32400 hub_ready {"port":8443,"bind":"127.0.0.1","seq":5000,"boot_count":11,"ready":true,"journal_open_ms":52,"ready_ms":65,"committed":5000}
+12-19 18:35:11.144  2617  7053 I ActivityManager: Process et.bula.spike.hub_lan_spike:hub (pid 31665) has died: prcp FGS (713,2839)
+12-19 18:35:11.148  2617  7053 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 1000ms for start-requested marsRetrictRestart:false
+12-19 18:35:11.148  2617  7053 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 1000ms for start-requested
+12-19 18:35:12.179  2617  2974 I ActivityManager: Start proc 32351:et.bula.spike.hub_lan_spike:hub/u0a342 for started-service {et.bula.spike.hub_lan_spike/et.bula.spike.hub_lan_spike.HubService}
+12-19 18:35:23.313  2617  7053 I ActivityManager: Process et.bula.spike.hub_lan_spike:hub (pid 32351) has died: prcp FGS (691,2843)
+12-19 18:35:23.315  2617  7053 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 4000ms for start-requested marsRetrictRestart:false
+12-19 18:35:23.315  2617  7053 W ActivityManager: Scheduling restart of crashed service et.bula.spike.hub_lan_spike/.HubService in 4000ms for start-requested
+12-19 18:35:27.345  2617  2974 I ActivityManager: Start proc 32400:et.bula.spike.hub_lan_spike:hub/u0a342 for started-service {et.bula.spike.hub_lan_spike/et.bula.spike.hub_lan_spike.HubService}

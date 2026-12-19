@@ -1,0 +1,31 @@
+15:10:28 exact_alarm_appop: No operations.
+Default mode: default
+15:10:29 hub_pid=5566 ui_pid=5346; am crash :hub
+15:11:31 first crash ready_after_s=timeout
+15:11:42 hub_pid=5566; second am crash :hub
+15:18:43 ready_after_s=timeout hub_pid=
+2026-12-19T15:10:29.401Z pid=5566 hub_failure reason=uncaught:CrashedByAdbException recent=1 crash_loop=false
+2026-12-19T15:10:46.419Z pid=5346 ui_watchdog_restart health_failures=3
+2026-12-19T15:11:21.426Z pid=5346 ui_watchdog_restart health_failures=10
+2026-12-19T15:11:56.425Z pid=5346 ui_watchdog_restart health_failures=17
+2026-12-19T15:12:31.410Z pid=5346 ui_watchdog_restart health_failures=24
+2026-12-19T15:13:01.490Z pid=5346 ui_watchdog_restart health_failures=30
+2026-12-19T15:13:36.410Z pid=5346 ui_watchdog_restart health_failures=37
+2026-12-19T15:14:11.404Z pid=5346 ui_watchdog_restart health_failures=44
+2026-12-19T15:14:41.408Z pid=5346 ui_watchdog_restart health_failures=50
+2026-12-19T15:15:11.417Z pid=5346 ui_watchdog_restart health_failures=56
+2026-12-19T15:15:19.836Z pid=5346 alarm_restart accepted
+2026-12-19T15:15:43.428Z pid=5346 ui_watchdog_restart health_failures=63
+2026-12-19T15:15:43.451Z pid=5346 ui_watchdog_refused ForegroundServiceStartNotAllowedException
+2026-12-19T15:16:18.406Z pid=5346 ui_watchdog_restart health_failures=70
+2026-12-19T15:16:18.412Z pid=5346 ui_watchdog_refused ForegroundServiceStartNotAllowedException
+2026-12-19T15:16:53.404Z pid=5346 ui_watchdog_restart health_failures=77
+2026-12-19T15:16:53.408Z pid=5346 ui_watchdog_refused ForegroundServiceStartNotAllowedException
+2026-12-19T15:17:28.402Z pid=5346 ui_watchdog_restart health_failures=84
+2026-12-19T15:17:28.407Z pid=5346 ui_watchdog_refused ForegroundServiceStartNotAllowedException
+2026-12-19T15:18:03.402Z pid=5346 ui_watchdog_restart health_failures=91
+2026-12-19T15:18:03.406Z pid=5346 ui_watchdog_refused ForegroundServiceStartNotAllowedException
+2026-12-19T15:18:33.414Z pid=5346 ui_watchdog_restart health_failures=97
+2026-12-19T15:18:33.424Z pid=5346 ui_watchdog_refused ForegroundServiceStartNotAllowedException
+12-19 18:15:29.440   514  1460 I ActivityManager: Killing 5566:et.bula.spike.hub_lan_spike:hub/u0a191 (adj 200): crash
+12-19 18:15:29.671   514  1460 V ActivityManager: Got obituary of 5566:et.bula.spike.hub_lan_spike:hub

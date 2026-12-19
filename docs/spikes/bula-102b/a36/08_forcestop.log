@@ -1,0 +1,10 @@
+15:36:04 force-stop; exact_alarm_appop: No operations.
+Default mode: default
+15:42:44 after 400 s: ready=yes hub_pid=3396
+2026-12-19T15:43:29.239Z pid=3375 boot_receiver action=BOOT_COMPLETED enabled=true crash_loop=false
+2026-12-19T15:43:29.465Z pid=3396 service_start reason=boot manual=false
+2026-12-19T15:43:29.783Z pid=3396 engine_started ms=308
+2026-12-19T15:43:29.992Z pid=3396 hub_ready {"port":8443,"bind":"127.0.0.1","seq":5000,"boot_count":13,"ready":true,"journal_open_ms":168,"ready_ms":182,"committed":5000}
+# Lines below were cut: the script file was edited while this run was still reading it, so its tail ran garbled commands.
+# What happened (from logcat, phone clock is ~63 s ahead of the PC): at PC ~15:42:25 the app icon was tapped in the Samsung launcher (owner using the phone; wm_create_activity from com.sec.android.app.launcher). That took the app out of the force-stopped state; Android 17 then delivered BOOT_COMPLETED, and BootReceiver had the hub ready ~1 s later. Uptime 4136 s at 15:43 PC: no reboot.
+# Result: force-stop -> no recovery on its own for 381 s; a person opening the app -> ready in ~1 s. The scheduled 'after 400 s' check therefore already saw the recovered hub.

@@ -139,12 +139,15 @@ class LoadReport {
 /// Runs [orders] orders × 2 commands (submit, accept) against the hub.
 /// Every 10th command has its first reply dropped (lost-ACK test) and every
 /// 20th successful command is sent again on purpose (duplicate test).
+/// With [pace] each worker waits that long after each order: a steady,
+/// restaurant-like rate for soak tests instead of a burst.
 Future<LoadReport> runSpikeLoad(
   LanClient client, {
   required String deviceId,
   required String runId,
   int orders = 250,
   int workers = 4,
+  Duration? pace,
   void Function(String)? log,
 }) async {
   final report = LoadReport()..commandsPlanned = orders * 2;
@@ -304,7 +307,14 @@ Future<LoadReport> runSpikeLoad(
           payload: {'status': 'accepted'},
         ),
       );
-      if (i % 50 == 49) log?.call('  ${i + 1}/$orders orders');
+      if (i % 50 == 49) {
+        log?.call(
+          '  ${i + 1}/$orders orders t=${watch.elapsed.inSeconds}s '
+          'p95=${report._pct(0.95) / 1000}ms retried=${report.retriedCommands} '
+          'resumes=${report.streamResumes} failed=${report.failedAfterRetries}',
+        );
+      }
+      if (pace != null) await Future<void>.delayed(pace);
     }
   }
 
@@ -339,8 +349,9 @@ Future<Duration?> waitForHealth(
   final watch = Stopwatch()..start();
   while (watch.elapsed < limit) {
     try {
-      await client.getJson('/v1/health', auth: false);
-      return watch.elapsed;
+      final h = await client.getJson('/v1/health', auth: false);
+      // A listener that answers but has not passed its self-check is not up.
+      if (h['ready'] == true) return watch.elapsed;
     } on Object catch (e) {
       if (e is! SocketException &&
           e is! TimeoutException &&
@@ -350,8 +361,8 @@ Future<Duration?> waitForHealth(
           e is! FormatException) {
         rethrow;
       }
-      await Future<void>.delayed(const Duration(milliseconds: 250));
     }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
   }
   return null;
 }

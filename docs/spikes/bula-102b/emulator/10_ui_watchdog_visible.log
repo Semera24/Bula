@@ -1,0 +1,4 @@
+15:45:28 service stopped (still enabled), screen visible
+15:45:31 ready_after_s=0.4
+2026-12-19T15:45:31.408Z pid=6866 test_stop_service
+2026-12-19T15:45:31.718Z pid=6914 service_destroyed

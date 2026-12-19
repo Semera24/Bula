@@ -1,0 +1,4 @@
+15:33:04 manual restart ready_after_s=1.0
+2026-12-19T15:34:06.236Z pid=31665 service_start reason=launch_extra manual=true
+2026-12-19T15:34:06.506Z pid=31665 engine_started ms=265
+2026-12-19T15:34:06.590Z pid=31665 hub_ready {"port":8443,"bind":"127.0.0.1","seq":5000,"boot_count":9,"ready":true,"journal_open_ms":49,"ready_ms":74,"committed":5000}

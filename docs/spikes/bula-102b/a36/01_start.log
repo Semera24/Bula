@@ -1,0 +1,2 @@
+15:27:22 start bind=loopback ready_after_s=0.9 hub_pid=31101 ui_pid=30903
+15:27:22 health {"ok":true,"hub_id":"hub-spike","writer_generation":1,"seq":5000,"boot_count":6,"started_at":"2026-12-19T15:28:24.634651Z","ready":true}

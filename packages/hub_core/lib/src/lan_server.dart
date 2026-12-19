@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'command.dart';
 import 'hub.dart';
+import 'lan_client.dart';
 
 /// HTTPS (or plain HTTP in tests) + WebSocket server in front of a [Hub].
 ///
 /// Routes:
-///   GET  /v1/health             no auth; hub id, generation, seq, boot count
+///   GET  /v1/health             no auth; hub id, generation, seq, boot count,
+///                               ready (false until the self-check passed)
 ///   POST /v1/commands           Bearer device token; body = command envelope
 ///   GET  /v1/stats              Bearer
 ///   GET  /v1/stream?after_seq=N Bearer; WebSocket of role-filtered events
@@ -21,19 +23,91 @@ class LanServer {
 
   int get port => _server.port;
 
+  /// True once the self-check passed and the boot was recorded.
+  bool get ready => hub.ready;
+
+  /// Binds, then proves the listener answers by fetching `/v1/health` over the
+  /// real socket (TLS checked against [selfCheckPin] when [tls] is given), and
+  /// only then records the boot. Until that point `/v1/health` says
+  /// `ready:false` and every authenticated route answers 503 `not_ready`.
+  /// If binding or the self-check fails nothing is recorded and the error is
+  /// rethrown (finding F-7).
   static Future<LanServer> start(
     Hub hub, {
     Object address = '0.0.0.0',
     int port = 8443,
     SecurityContext? tls,
+    String? selfCheckPin,
+    Duration selfCheckLimit = const Duration(seconds: 10),
   }) async {
+    if (tls != null && selfCheckPin == null) {
+      throw ArgumentError('selfCheckPin is required with tls');
+    }
     final server = tls == null
         ? await HttpServer.bind(address, port, shared: false)
         : await HttpServer.bindSecure(address, port, tls);
     server.autoCompress = false;
     final lan = LanServer._(hub, server);
     server.listen((req) => unawaited(lan._handle(req)), onError: (Object _) {});
+    try {
+      await lan._selfCheck(address, tls != null, selfCheckPin, selfCheckLimit);
+      hub.recordBoot();
+    } catch (_) {
+      await server.close(force: true);
+      rethrow;
+    }
     return lan;
+  }
+
+  Future<void> _selfCheck(
+    Object address,
+    bool secure,
+    String? pin,
+    Duration limit,
+  ) async {
+    final host = _selfCheckHost(address);
+    final client = secure
+        ? pinnedHttpClient(pin!, connectionTimeout: const Duration(seconds: 2))
+        : (HttpClient()..connectionTimeout = const Duration(seconds: 2));
+    final uri = Uri(
+      scheme: secure ? 'https' : 'http',
+      host: host,
+      port: port,
+      path: '/v1/health',
+    );
+    final watch = Stopwatch()..start();
+    Object? last;
+    try {
+      while (watch.elapsed < limit) {
+        try {
+          final req = await client.getUrl(uri);
+          final res = await req.close().timeout(const Duration(seconds: 2));
+          final body = jsonDecode(await utf8.decodeStream(res));
+          if (res.statusCode == 200 &&
+              body is Map<String, Object?> &&
+              body['hub_id'] == hub.hubId) {
+            return;
+          }
+          last = 'unexpected health reply ${res.statusCode}';
+        } on Object catch (e) {
+          last = e;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    } finally {
+      client.close(force: true);
+    }
+    throw StateError('hub self-check failed: $last');
+  }
+
+  static String _selfCheckHost(Object address) {
+    final a = address is InternetAddress
+        ? address
+        : InternetAddress.tryParse('$address');
+    if (a == null) return '$address';
+    if (a == InternetAddress.anyIPv4) return '127.0.0.1';
+    if (a == InternetAddress.anyIPv6) return '::1';
+    return a.address;
   }
 
   DeviceRecord? _auth(HttpRequest req) {
@@ -53,7 +127,11 @@ class LanServer {
           'seq': hub.seq,
           'boot_count': hub.bootCount,
           'started_at': hub.startedAt.toIso8601String(),
+          'ready': hub.ready,
         });
+      }
+      if (!hub.ready) {
+        return await _json(req, 503, {'status': 'not_ready'});
       }
       final device = _auth(req);
       if (device == null) {

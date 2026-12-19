@@ -1,0 +1,12 @@
+15:35:49 after 25 s: ready=no hub_pid=32400
+2026-12-19T15:36:27.031Z pid=32400 service_start reason=launch_extra manual=true
+2026-12-19T15:36:27.072Z pid=32400 engine_started ms=22
+2026-12-19T15:36:27.149Z pid=32400 hub_failure reason=dart:start: SocketException recent=1 crash_loop=false
+2026-12-19T15:36:29.184Z pid=32400 engine_started ms=30
+2026-12-19T15:36:29.255Z pid=32400 hub_failure reason=dart:start: SocketException recent=2 crash_loop=false
+2026-12-19T15:36:31.290Z pid=32400 engine_started ms=32
+2026-12-19T15:36:31.359Z pid=32400 hub_failure reason=dart:start: SocketException recent=3 crash_loop=true
+2026-12-19T15:36:31.359Z pid=32400 halted crash_loop
+2026-12-19T15:36:31.372Z pid=32400 service_destroyed
+alert_notifications=1
+15:35:50 manual restart ready_after_s=0.2

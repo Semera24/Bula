@@ -365,3 +365,75 @@ certificate"), encrypted database feasibility (SQLCipher or app-level encryption
   against Flutter 3.50.3 / Dart 3.14.3 and recorded in PROGRESS. Spike commands
   are recorded exactly as run. Downloading SDK platform 37 / an API 37 system
   image needs approval.
+
+## 9. Revision 2 — BULA-102b hardening (19 Dec 2026)
+
+Owner review #2 accepted these; the spike code in `tools/spikes/hub_lan/` and
+`packages/hub_core` implements them. Evidence: `docs/spikes/BULA-102b_REPORT.md`.
+
+### 9.1 Readiness (F-7)
+- `Hub.open()` only replays the journal. It no longer writes a boot record.
+- `LanServer.start()` binds, then fetches its own `/v1/health` over the real
+  listener (TLS checked against the hub's own certificate pin), and only then
+  calls `Hub.recordBoot()`. A bind failure (port busy, address not owned) or a
+  failed self-check leaves **no** boot record and rethrows.
+- `/v1/health` carries `ready`. Until ready, every authenticated route answers
+  `503 not_ready`; clients retry with the same command id. `waitForHealth`
+  waits for `ready:true`, not just any answer.
+
+### 9.2 Android hub process and recovery (F-2)
+- The hub foreground service runs in its own process (`android:process=":hub"`).
+  A crash of the screen side no longer stops the server, and the reverse.
+- **Root cause of F-2 (measured):** when a crash goes through Android's default
+  handler, a second crash within about a minute makes Android hold the process
+  (≈5 min, no visible dialog for a background process) and then not restart
+  the service. Fix: the `:hub` uncaught-exception handler records the failure
+  and ends its own process; Android then treats it as a dead process and
+  `START_STICKY` restarts it (1 s, 4 s, 16 s back-off). Native (engine) crashes
+  bypass this handler; the watchdogs below are the fallback for them.
+- **Crash-loop guard (ours, not Android's):** 3 hub failures in 10 minutes
+  (crash, unclean end, or Dart start failure such as a bind error) halt all
+  automatic restarts. The hub posts a "Bula hub stopped" notification and the
+  owner screen says why. Only the owner's **Restart hub** (or Start) clears it.
+  A reboot/power cut is not counted as a failure.
+- **UI watchdog:** while the owner screen is in front (lifecycle resumed), if
+  the hub is enabled, not halted, and health fails 3 polls in a row (5 s
+  apart), it starts the service again. Android allows this because an
+  activity is visible; it refuses the same call from the background
+  (`ForegroundServiceStartNotAllowedException`, measured).
+- **Alarm watchdog:** every 3 min (longer in Doze) a receiver checks that the
+  hub is serving and, if not, tries to start it. On Android 12+ this is only
+  allowed with an exemption; an exact alarm is one, and exact alarms are
+  denied by default on Android 14+ unless the owner grants "Alarms &
+  reminders". Measured results per version are in the compatibility matrix.
+- **Force-stop:** Android cancels the app's alarms and blocks every restart
+  until a person opens the app. Nothing in Bula can recover from it, and Bula
+  must never claim otherwise. Opening the owner screen recovers it (UI watchdog).
+
+### 9.3 Power cut and first unlock (owner decision)
+- The hub starts only after the owner unlocks the tablet once after a reboot
+  (credential-encrypted storage). Direct Boot is **not** used: the financial
+  journal stays in credential-encrypted storage. Accepted by the owner.
+- Waiter and kitchen screens cannot tell "hub switched off" from "hub
+  restarted and still locked", so their recovery text names both: check
+  power, unlock the hub once with the owner PIN, check Wi-Fi, then open Bula
+  on the hub and tap Restart hub. Orders already entered stay queued on the
+  device and are retried with the same command id.
+
+### 9.4 Android versions
+- minSdk 26 (Android 8.0). compileSdk/targetSdk move to 37 only after the
+  platform-37 SDK download is approved and the API 37 permission tests pass;
+  until then they stay at Flutter's 36.
+- ABIs: arm64-v8a, armeabi-v7a (32-bit ARM, common on low-cost Tecno/Infinix
+  devices), x86_64 (emulator).
+- Android 8–17 for waiter/kitchen clients (8/9 legacy). Android 12+ with
+  current security updates recommended for the hub and the SMS receiver.
+- Android 17-only permissions (`ACCESS_LOCAL_NETWORK`) are declared in the
+  manifest (older Android ignores a permission it does not know) and
+  requested at runtime only when the device runs Android 17+. Not yet
+  implemented or tested: needs the platform-37 SDK (awaiting approval).
+- Matrix and evidence: `docs/ANDROID_COMPATIBILITY_MATRIX.md`.
+
+### 9.5 Fallback kept
+The Windows/Linux desktop hub (`packages/hub_core/bin/hub.dart`) uses the same
+`hub_core`, the same readiness rule and the same pinned TLS. It stays available.
