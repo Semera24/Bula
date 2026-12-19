@@ -3,75 +3,9 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'authz.dart';
 import 'command.dart';
 import 'journal.dart';
-
-/// Device roles (docs/phase0/02 §3).
-enum DeviceRole { hub, pos, kitchen, paymentPhone }
-
-/// Staff roles (docs/01 actors).
-enum StaffRole { owner, manager, waiter, cashier, kitchen }
-
-class DeviceRecord {
-  DeviceRecord({
-    required this.id,
-    required this.tenantId,
-    required this.branchId,
-    required this.role,
-    required this.tokenHash,
-    this.revoked = false,
-  });
-
-  final String id;
-  final String tenantId;
-  final String branchId;
-  final DeviceRole role;
-  final String tokenHash;
-  bool revoked;
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'tenant_id': tenantId,
-    'branch_id': branchId,
-    'role': role.name,
-    'token_hash': tokenHash,
-  };
-
-  static DeviceRecord fromJson(Map<String, Object?> j) => DeviceRecord(
-    id: j['id']! as String,
-    tenantId: j['tenant_id']! as String,
-    branchId: j['branch_id']! as String,
-    role: DeviceRole.values.byName(j['role']! as String),
-    tokenHash: j['token_hash']! as String,
-  );
-}
-
-class ActorRecord {
-  const ActorRecord({
-    required this.id,
-    required this.tenantId,
-    required this.roles,
-  });
-
-  final String id;
-  final String tenantId;
-  final Set<StaffRole> roles;
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'tenant_id': tenantId,
-    'roles': [for (final r in roles) r.name],
-  };
-
-  static ActorRecord fromJson(Map<String, Object?> j) => ActorRecord(
-    id: j['id']! as String,
-    tenantId: j['tenant_id']! as String,
-    roles: {
-      for (final r in (j['roles']! as List<Object?>))
-        StaffRole.values.byName(r! as String),
-    },
-  );
-}
 
 /// One committed change, pushed to clients and (later) to the cloud.
 /// Identity is (hubId, writerGeneration, seq): docs/phase0/02 §8.2.
@@ -144,18 +78,133 @@ class _StoredCommand {
   final CommandResult result;
 }
 
-/// Which staff roles may send which command type. Checked by the hub, never
-/// only by the UI.
-const Map<String, Set<StaffRole>> commandPermissions = {
-  'spike.order_submit': {StaffRole.waiter, StaffRole.manager, StaffRole.owner},
-  'spike.order_status': {
-    StaffRole.kitchen,
-    StaffRole.waiter,
-    StaffRole.manager,
-    StaffRole.owner,
-  },
-  'device.revoke': {StaffRole.manager, StaffRole.owner},
-};
+/// The [Perm] a command needs, or null when the command (or the requested
+/// status) is unknown, which is denied. Checked by the hub, never only by
+/// the UI.
+Perm? permForCommand(String type, Map<String, Object?> payload) {
+  switch (type) {
+    case 'spike.order_submit':
+      return Perm.createOrder;
+    case 'spike.order_status':
+      return switch (payload['status']) {
+        'accepted' || 'preparing' || 'ready' || 'rejected' => Perm.kitchenPrep,
+        'served' => Perm.confirmServed,
+        'returned' => Perm.approveRefundVoid,
+        _ => null,
+      };
+    case 'device.revoke':
+      return Perm.pairRevokeDevices;
+    case 'staff.set_roles':
+      return Perm.manageStaff;
+  }
+  return null;
+}
+
+/// One authorization denial. Holds no payloads, tokens or secrets.
+class AuditEntry {
+  const AuditEntry({
+    required this.at,
+    required this.actorId,
+    required this.deviceId,
+    required this.action,
+    required this.perm,
+    required this.outcome,
+    required this.reason,
+  });
+
+  final String at;
+  final String actorId;
+  final String deviceId;
+
+  /// Command type.
+  final String action;
+
+  /// [Perm] name, or null when the command maps to none.
+  final String? perm;
+
+  /// [CommandStatus] name returned to the caller.
+  final String outcome;
+  final String reason;
+
+  Map<String, Object?> toJson() => {
+    'at': at,
+    'actor_id': actorId,
+    'device_id': deviceId,
+    'action': action,
+    'perm': perm,
+    'outcome': outcome,
+    'reason': reason,
+  };
+
+  static AuditEntry fromJson(Map<String, Object?> j) => AuditEntry(
+    at: j['at']! as String,
+    actorId: j['actor_id']! as String,
+    deviceId: j['device_id']! as String,
+    action: j['action']! as String,
+    perm: j['perm'] as String?,
+    outcome: j['outcome']! as String,
+    reason: j['reason']! as String,
+  );
+}
+
+/// Copy of [e] as a viewer may see it, or null when they may not see it.
+///
+/// [deviceRole] is the authenticated device. [viewer] is the signed-in staff
+/// actor; null means a device-only stream (LAN streams today authenticate
+/// devices only, so per-actor scoping needs staff sessions, BULA-105).
+/// [orderOwnerActorId] is the actor who submitted the order the event is
+/// about (for `order.status` events the event's own `actor` is whoever
+/// changed the status, not the owner).
+HubEvent? scopeEventFor(
+  HubEvent e, {
+  required DeviceRole deviceRole,
+  ActorRecord? viewer,
+  String? orderOwnerActorId,
+}) {
+  final isOrder = e.type.startsWith('order.');
+  switch (deviceRole) {
+    case DeviceRole.kitchen:
+    case DeviceRole.display:
+      // Kitchen scope: orders only, never money.
+      return isOrder ? e.forRole(DeviceRole.kitchen) : null;
+    case DeviceRole.paymentPhone:
+      return null; // submit-only device
+    case DeviceRole.hub:
+    case DeviceRole.pos:
+      if (viewer == null) return e;
+  }
+  if (!isOrder) {
+    final perm = e.type.startsWith('device.')
+        ? Perm.pairRevokeDevices
+        : e.type.startsWith('staff.')
+        ? Perm.manageStaff
+        : null;
+    if (perm == null) return null;
+    return effectiveGrant(viewer, perm) == Grant.allow ? e : null;
+  }
+  final owner = orderOwnerActorId ?? e.data['actor'];
+  final session = effectiveGrant(viewer, Perm.viewEditSession);
+  if (session == Grant.allow ||
+      (session == Grant.own && owner is String && owner == viewer.id)) {
+    return e;
+  }
+  if (effectiveGrant(viewer, Perm.viewTableOccupancy) != Grant.allow) {
+    return null;
+  }
+  // Occupancy only: status and table (entity id is on the event itself).
+  return HubEvent(
+    writerGeneration: e.writerGeneration,
+    seq: e.seq,
+    type: e.type,
+    entityId: e.entityId,
+    revision: e.revision,
+    data: {
+      for (final k in const ['status', 'table'])
+        if (e.data.containsKey(k)) k: e.data[k],
+    },
+    committedAt: e.committedAt,
+  );
+}
 
 /// Allowed order status moves for the spike.
 const Map<String, Set<String>> _transitions = {
@@ -188,6 +237,7 @@ class Hub {
   final Map<String, _StoredCommand> _commands = {};
   final Map<String, _Entity> _entities = {};
   final List<HubEvent> _recentEvents = [];
+  final List<AuditEntry> _audit = [];
   final StreamController<HubEvent> _events = StreamController.broadcast();
 
   int _seq = 0;
@@ -198,6 +248,9 @@ class Hub {
   late DateTime startedAt;
 
   static const int _keepEvents = 20000;
+
+  /// How many audit entries are kept in memory (all are in the journal).
+  static const int keepAudit = 1000;
 
   // Durable-commit timings (journal write + fsync) of the last 2,000 commits.
   final List<int> _commitMicros = [];
@@ -215,6 +268,19 @@ class Hub {
   int get seq => _seq;
   int get bootCount => _bootCount;
   Stream<HubEvent> get events => _events.stream;
+
+  /// Recent authorization denials, oldest first (read-only view).
+  List<AuditEntry> get auditLog => List.unmodifiable(_audit);
+
+  /// The current record of [actorId], or null.
+  ActorRecord? actor(String actorId) => _actors[actorId];
+
+  void _keepAuditEntry(AuditEntry a) {
+    _audit.add(a);
+    if (_audit.length > keepAudit) {
+      _audit.removeRange(0, _audit.length - keepAudit);
+    }
+  }
 
   /// Opens the hub from its journal (or creates it with [devices] and
   /// [actors] on first start). Does NOT record a boot: a boot is recorded by
@@ -315,6 +381,11 @@ class Hub {
           final event = HubEvent.fromJson(r['event']! as Map<String, Object?>);
           _applyEvent(event);
           _committedCommands++;
+        case 'audit':
+          // Denials: kept for the audit view, never change state or seq.
+          _keepAuditEntry(
+            AuditEntry.fromJson(r['entry']! as Map<String, Object?>),
+          );
       }
     }
   }
@@ -334,44 +405,53 @@ class Hub {
   }) {
     // 1. Authentication, authorisation and scope come BEFORE any
     //    idempotency lookup (review correction 2).
+    //    Every denial is audited (no payloads, tokens or secrets).
+    final perm = permForCommand(cmd.type, cmd.payload);
+    CommandResult deny(CommandStatus status, String reason) {
+      _recordDenial(cmd, perm, status, reason);
+      return CommandResult(status: status, message: reason);
+    }
+
     if (authDevice == null) {
-      return const CommandResult(status: CommandStatus.unauthenticated);
+      return deny(CommandStatus.unauthenticated, 'unauthenticated');
     }
     final device = _devicesById[authDevice.id];
     if (device == null || device.revoked) {
-      return const CommandResult(status: CommandStatus.deviceRevoked);
+      return deny(CommandStatus.deviceRevoked, 'device_revoked');
     }
     if (cmd.deviceId != device.id ||
         cmd.tenantId != tenantId ||
         cmd.branchId != branchId ||
         device.tenantId != tenantId ||
         device.branchId != branchId) {
-      return const CommandResult(
-        status: CommandStatus.forbidden,
-        message: 'device, tenant or branch mismatch',
-      );
+      return deny(CommandStatus.forbidden, 'device_tenant_or_branch_mismatch');
+    }
+    if (perm == null) {
+      return deny(CommandStatus.forbidden, 'unknown_command_or_action');
     }
     final actor = _actors[cmd.actorUserId];
-    final allowed = commandPermissions[cmd.type];
-    if (allowed == null) {
-      return CommandResult(
-        status: CommandStatus.invalid,
-        message: 'unknown command ${cmd.type}',
-      );
+    final entity = _entities[cmd.entityId];
+    // Resource owner for O (own only) grants: a new order is created by and
+    // attributed to the sender; a status change is on the submitter's order.
+    final owner = switch (cmd.type) {
+      'spike.order_submit' => cmd.actorUserId,
+      'spike.order_status' => entity?.state['actor'] as String?,
+      _ => null,
+    };
+    final decision = authorize(
+      actor: actor,
+      device: device,
+      perm: perm,
+      tenantId: tenantId,
+      resourceOwnerActorId: owner,
+    );
+    if (!decision.allowed) {
+      return deny(CommandStatus.forbidden, decision.reason);
     }
-    if (actor == null ||
-        actor.tenantId != tenantId ||
-        actor.roles.intersection(allowed).isEmpty) {
-      return const CommandResult(
-        status: CommandStatus.forbidden,
-        message: 'actor not allowed',
-      );
-    }
-    if (device.role == DeviceRole.kitchen && cmd.type != 'spike.order_status') {
-      return const CommandResult(
-        status: CommandStatus.forbidden,
-        message: 'kitchen device may only change item status',
-      );
+    if (cmd.type == 'staff.set_roles') {
+      final (reason, invalid) = _checkSetRoles(cmd, actor!);
+      if (invalid != null) return invalid;
+      if (reason != null) return deny(CommandStatus.forbidden, reason);
     }
 
     // 2. Idempotency, bound to who sent it and what it says.
@@ -389,7 +469,6 @@ class Hub {
     }
 
     // 3. Revision and business rules.
-    final entity = _entities[cmd.entityId];
     final current = entity?.revision ?? 0;
     if (cmd.expectedRevision != current) {
       return CommandResult(
@@ -484,8 +563,124 @@ class Hub {
           return (null, null, invalid('unknown device'));
         }
         return ('device.revoked', {'device_id': target}, null);
+      case 'staff.set_roles':
+        // Shape and ceiling were checked before the idempotency lookup.
+        final (target, roles, delegations) = _parseSetRoles(cmd)!;
+        return (
+          'staff.roles_set',
+          {
+            'actor_id': target,
+            'roles': [for (final r in roles) r.name],
+            'delegations': [for (final p in delegations) p.name],
+            'by': cmd.actorUserId,
+          },
+          null,
+        );
     }
     return (null, null, invalid('unknown command'));
+  }
+
+  /// Parses a `staff.set_roles` payload, or null when malformed.
+  (String, Set<StaffRole>, Set<Perm>)? _parseSetRoles(CommandEnvelope cmd) {
+    final target = cmd.payload['actor_id'];
+    final roles = cmd.payload['roles'];
+    final delegations = cmd.payload['delegations'] ?? const <Object?>[];
+    if (target is! String || roles is! List || delegations is! List) {
+      return null;
+    }
+    final roleSet = <StaffRole>{};
+    for (final r in roles) {
+      final role = StaffRole.values.where((v) => v.name == r).firstOrNull;
+      if (role == null) return null;
+      roleSet.add(role);
+    }
+    final permSet = <Perm>{};
+    for (final p in delegations) {
+      final perm = Perm.values.where((v) => v.name == p).firstOrNull;
+      if (perm == null) return null;
+      permSet.add(perm);
+    }
+    return (target, roleSet, permSet);
+  }
+
+  /// Ceiling rules for `staff.set_roles`, on top of [Perm.manageStaff]:
+  /// nobody changes their own roles; nobody newly grants a role or delegation
+  /// they do not hold themselves; only an owner grants owner or changes an
+  /// owner. Returns (denial reason, invalid result).
+  (String?, CommandResult?) _checkSetRoles(
+    CommandEnvelope cmd,
+    ActorRecord granter,
+  ) {
+    final parsed = _parseSetRoles(cmd);
+    if (parsed == null) {
+      return (
+        null,
+        const CommandResult(
+          status: CommandStatus.invalid,
+          message: 'actor_id, roles and delegations must name known values',
+        ),
+      );
+    }
+    final (targetId, roles, delegations) = parsed;
+    if (cmd.entityId != targetId) {
+      return (
+        null,
+        const CommandResult(
+          status: CommandStatus.invalid,
+          message: 'entity_id must be the target actor_id',
+        ),
+      );
+    }
+    if (targetId == granter.id) return ('self_role_change', null);
+    final target = _actors[targetId];
+    if (target == null) {
+      return (
+        null,
+        const CommandResult(
+          status: CommandStatus.invalid,
+          message: 'unknown actor',
+        ),
+      );
+    }
+    if (target.tenantId != tenantId) return ('actor_tenant_mismatch', null);
+    if (roles.contains(StaffRole.owner) &&
+        !granter.roles.contains(StaffRole.owner)) {
+      return ('only_owner_grants_owner', null);
+    }
+    if (target.roles.contains(StaffRole.owner) &&
+        !granter.roles.contains(StaffRole.owner)) {
+      return ('only_owner_changes_owner', null);
+    }
+    // Only what is newly granted is checked against the ceiling: keeping or
+    // removing an existing role or delegation is not a grant.
+    if (!granter.roles.containsAll(roles.difference(target.roles))) {
+      return ('role_above_ceiling', null);
+    }
+    for (final p in delegations.difference(target.delegations)) {
+      if (effectiveGrant(granter, p) != Grant.allow) {
+        return ('delegation_above_ceiling', null);
+      }
+    }
+    return (null, null);
+  }
+
+  void _recordDenial(
+    CommandEnvelope cmd,
+    Perm? perm,
+    CommandStatus status,
+    String reason,
+  ) {
+    final entry = AuditEntry(
+      at: _clock().toUtc().toIso8601String(),
+      actorId: cmd.actorUserId,
+      deviceId: cmd.deviceId,
+      action: cmd.type,
+      perm: perm?.name,
+      outcome: status.name,
+      reason: reason,
+    );
+    _journal.append({'k': 'audit', 'entry': entry.toJson()});
+    _keepAuditEntry(entry);
   }
 
   void _applyEvent(HubEvent e) {
@@ -500,6 +695,16 @@ class Hub {
         ent.state['status'] = e.data['status'];
       case 'device.revoked':
         _devicesById[e.data['device_id']! as String]?.revoked = true;
+        _entities[e.entityId] = _Entity(e.revision, Map.of(e.data));
+      case 'staff.roles_set':
+        final id = e.data['actor_id']! as String;
+        final old = _actors[id]!;
+        _actors[id] = ActorRecord.fromJson({
+          'id': id,
+          'tenant_id': old.tenantId,
+          'roles': e.data['roles'],
+          'delegations': e.data['delegations'],
+        });
         _entities[e.entityId] = _Entity(e.revision, Map.of(e.data));
     }
     _recentEvents.add(e);

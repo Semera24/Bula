@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'authz.dart';
 import 'command.dart';
 import 'hub.dart';
 import 'lan_client.dart';
@@ -300,7 +301,8 @@ Future<LoadReport> runSpikeLoad(
         spikeCommand(
           commandId: '$id-accept',
           deviceId: deviceId,
-          actor: 'u-abebe',
+          // Accepting is kitchen preparation: a waiter may not (RBAC).
+          actor: 'u-chef',
           type: 'spike.order_status',
           entityId: id,
           expectedRevision: 1,

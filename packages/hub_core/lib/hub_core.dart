@@ -3,6 +3,7 @@
 /// Pure Dart. Must not import Flutter (desktop fallback hub uses the same code).
 library;
 
+export 'src/authz.dart';
 export 'src/command.dart';
 export 'src/hub.dart';
 export 'src/journal.dart';

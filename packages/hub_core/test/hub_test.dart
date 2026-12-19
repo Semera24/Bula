@@ -181,8 +181,10 @@ void main() {
 
   test('invalid transition is a state conflict', () {
     hub.handle(submit('o1'), authDevice: dev('dev-lobby'));
+    // 'served' is confirmServed, which a kitchen device may no longer send
+    // (RBAC), so use a kitchen move that skips a step.
     final r = hub.handle(
-      status('o1', 'served', 1),
+      status('o1', 'preparing', 1),
       authDevice: dev('dev-kitchen'),
     );
     expect(r.status, CommandStatus.conflictState);

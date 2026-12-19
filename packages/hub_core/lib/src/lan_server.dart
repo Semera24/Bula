@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'authz.dart';
 import 'command.dart';
 import 'hub.dart';
 import 'lan_client.dart';
@@ -180,9 +181,10 @@ class LanServer {
       ws.add(jsonEncode({'kind': 'resnapshot', 'seq': hub.seq}));
     } else {
       for (final e in backlog) {
-        ws.add(
-          jsonEncode({'kind': 'event', ...e.forRole(device.role).toJson()}),
-        );
+        final scoped = scopeEventFor(e, deviceRole: device.role);
+        if (scoped != null) {
+          ws.add(jsonEncode({'kind': 'event', ...scoped.toJson()}));
+        }
       }
     }
     final sub = hub.events.listen((e) {
@@ -190,7 +192,11 @@ class LanServer {
         unawaited(ws.close(4003, 'device revoked'));
         return;
       }
-      ws.add(jsonEncode({'kind': 'event', ...e.forRole(device.role).toJson()}));
+      // Device-scoped only: streams authenticate devices, not staff actors,
+      // so per-actor scoping waits for staff sessions (BULA-105).
+      final scoped = scopeEventFor(e, deviceRole: device.role);
+      if (scoped == null) return;
+      ws.add(jsonEncode({'kind': 'event', ...scoped.toJson()}));
     });
     await ws.done.catchError((Object _) {});
     await sub.cancel();
