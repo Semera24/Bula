@@ -1,0 +1,37 @@
+# Never commit: real SMS, secrets, signing keys, databases, backups
+samples/raw/
+*.jks
+*.keystore
+key.properties
+*.pem
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+backups/
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+
+# Android
+local.properties
+.gradle/
+*.iml
+.idea/
+
+# Web / PHP
+node_modules/
+vendor/
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/settings.json

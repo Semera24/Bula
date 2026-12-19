@@ -1,0 +1,11 @@
+# Bula engineering instructions
+- Work only inside the Bula repository. Never change existing projects, including Weraje Ale.
+- Inspect machine and dependencies read-only first. Treat previous environment versions as reported, not independently verified. Ask before installing/upgrading tools, starting services that expose ports externally, using paid services or changing global configuration.
+- Read all starter docs. Phase 0 is design and feasibility only; get owner approval before production implementation.
+- Implement one phase at a time. Preserve Phase 0 design decisions and report deviations.
+- Use modular, maintainable architecture. Keep native SMS ingestion independently testable. Maintain standard manual-payment build without SMS permission; separately evaluate compliant SMS-enabled distribution.
+- Every monetary amount uses integer santim, quantities use explicit fixed precision and unit conversions. Never use floating point for currency.
+- Never log or persist account balances, OTPs, unrelated SMS, real payment samples or secrets. Preserve financial auditability; reverse rather than silently delete.
+- Use tenant isolation, per-user roles, device enrollment, secure secrets, encrypted transport/backups, signed release builds. Never commit credentials, real SMS, production database, or signing keys.
+- Every task requires acceptance criteria, tests, actual verification evidence and a documented rollback where applicable; no fabricated test results. No unrelated refactors.
+- Update docs/PROGRESS.md and docs/07_DECISIONS_AND_SOURCES.md. Keep a clean Git history; ask before destructive commands or publishing.
