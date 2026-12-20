@@ -31,6 +31,9 @@ const Map<String, Set<StaffRole>> routeAccess = {
   '/cashier': {StaffRole.cashier, StaffRole.owner},
   // Waiters see only their own tips; the screen filters.
   '/tips': {StaffRole.waiter, StaffRole.cashier, StaffRole.owner},
+  // My day: waiters see their own orders; kitchen and owner the café's.
+  // The kitchen's list never shows prices; the screen hides them.
+  '/today': {StaffRole.waiter, StaffRole.kitchen, StaffRole.owner},
   // Receive supplies: kitchen by delegation (granted in the demo data).
   '/supplies': {StaffRole.kitchen, StaffRole.owner},
   '/owner': {StaffRole.owner},

@@ -112,3 +112,11 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - A36: release APK 50.6 MB (SHA-256 047a5fad…ae52) installed. The ring was not heard on the phone yet (the phone was not driven while possibly in use).
 - Play Protect: the owner's manual install of Weraje Ale was blocked because it declares RECEIVE_SMS (and SYSTEM_ALERT_WINDOW, REQUEST_INSTALL_PACKAGES). Weraje Ale was not changed. Same risk for Bula's SMS receiver: D-32.
 - Local commit only; not pushed.
+
+## 2026-12-20 — Spoken alerts, paid alert, My day (D-33)
+- Owner report: the cashier closing a bill did not alert the waiter. Cause: no such alert existed. Added "paid" (that table's waiter) and "tip recorded" (that waiter) alerts.
+- Alerts now speak a short sentence after the tone, in English or Amharic, with the phone's own text-to-speech (Android TextToSpeech through the `bula/alert_sound` channel; web speechSynthesis). Fallback to English when the phone has no Amharic voice. "Spoken alerts" switch in the menu.
+- New "My day" screen (`/today`) for waiter, kitchen and owner: today's orders only, totals, five sort orders; kitchen sees no prices. Orders now record placed/ready/served/paid times. Waiter tables get a sort button.
+- Tests: prototype 51 pass (alerts 9, my day 6 new or changed); analyze clean. Checked in the browser at phone size (waiter and kitchen My day, Amharic, table sort).
+- A36: release APK 51.1 MB (SHA-256 2d1a9137…33ec) installed over USB, data kept. The phone's default speech engine is Samsung's; Google's engine is also installed, and Bula prefers it when present (wider language coverage). The phone was not driven.
+- Not yet verified: the spoken voice on the A36, and whether its Google engine has an Amharic voice (if not, it speaks English).

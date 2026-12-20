@@ -25,6 +25,7 @@ import 'screens/qr_menu_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/supplies_screen.dart';
 import 'screens/tips_screen.dart';
+import 'screens/today_screen.dart';
 import 'screens/waiter_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'widgets/staff_shell.dart';
@@ -78,6 +79,7 @@ class _BulaPrototypeState extends State<BulaPrototype> {
     '/kitchen': (_) => const KitchenScreen(),
     '/cashier': (_) => const CashierScreen(),
     '/tips': (_) => const TipsScreen(),
+    '/today': (_) => const TodayScreen(),
     '/supplies': (_) => const SuppliesScreen(),
     '/owner': (_) => const OwnerDashboardScreen(),
     '/menu': (_) => const QrMenuScreen(),

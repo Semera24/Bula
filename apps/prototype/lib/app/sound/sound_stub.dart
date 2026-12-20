@@ -1,2 +1,4 @@
+import '../alert_sound.dart' show Spoken;
+
 /// Platforms without a player: no sound.
-Future<void> playAsset(String asset) async {}
+Future<void> announce(String asset, Spoken? say) async {}

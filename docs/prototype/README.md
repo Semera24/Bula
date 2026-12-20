@@ -56,8 +56,33 @@ layout) and the guest menu open on top, so Back returns to the app.
 | Food ready | That order's waiter | rising triple chime | it is served |
 | Kitchen problem | That order's waiter | rising triple chime | OK |
 | Bill requested | Cashier | two-note bell | the table is paid |
+| Bill closed (paid) | That table's waiter | two-note bell | OK |
+| Tip recorded | That waiter only | rising triple chime | OK |
+
+After the tone the phone **says** what happened, in the staff member's
+language: "New order, table 5", "Food is ready, table 5", "Bill requested,
+table 5", "Table 5 is paid. The receipt is done.", "You got a tip, 50 birr".
+It uses the phone's own text-to-speech voice (offline, no recordings). A
+phone without an Amharic voice says the English sentence. Sound goes to
+headphones when they are plugged in. The menu has a separate "Spoken alerts"
+switch (D-33).
 
 A banner shows the newest alert; **OK** answers it and tapping it opens the screen. Unanswered alerts ring again every 20 s, 4 times at most. Owners hear an alert while on that role's screen. The menu has an "Alert sounds" on/off switch for the device. Prototype: all roles share one device's memory, so to hear the kitchen ring, send an order as a waiter, then switch user to the kitchen.
+
+## My day
+
+"My day" (footer for waiter and kitchen, menu for the owner) lists today's
+orders since midnight, so it starts empty every day:
+
+- Waiter: own orders with amounts; totals for orders, served, paid, sales
+  and tips.
+- Kitchen: every ticket, no prices; totals for tickets, done, in the
+  kitchen, dishes made and average preparation time.
+- Owner: the whole café, with the waiter's name on each row.
+
+Sort by newest, oldest, table, amount (not for the kitchen) or status. The
+waiter's tables screen also has a sort button: table number, status (most
+urgent first) or waiting longest.
 
 ## Sign in and sign up
 

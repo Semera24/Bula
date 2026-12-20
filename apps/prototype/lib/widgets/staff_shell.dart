@@ -37,6 +37,11 @@ const NavDest _tips = (
   label: 'navTips',
   icon: Icons.volunteer_activism_rounded,
 );
+const NavDest _today = (
+  route: '/today',
+  label: 'navToday',
+  icon: Icons.event_note_rounded,
+);
 const NavDest _supplies = (
   route: '/supplies',
   label: 'navSupplies',
@@ -66,9 +71,9 @@ const NavDest _guestMenu = (
 /// The few screens a role uses all shift long: the phone's bottom bar, and
 /// the top of the tablet sidebar. At most four, so labels stay readable.
 List<NavDest> mainDestinations(StaffRole r) => switch (r) {
-  StaffRole.waiter => [_tables, _order, _tips],
+  StaffRole.waiter => [_tables, _order, _today, _tips],
   StaffRole.cashier => [_payments, _tables, _tips],
-  StaffRole.kitchen => [_kitchen, _supplies],
+  StaffRole.kitchen => [_kitchen, _today, _supplies],
   StaffRole.owner => [_dashboard, _tables, _payments, _kitchen],
 };
 
@@ -78,6 +83,7 @@ List<NavDest> mainDestinations(StaffRole r) => switch (r) {
 List<NavDest> moreDestinations(StaffRole r) => switch (r) {
   StaffRole.owner => [
     _order,
+    _today,
     _tips,
     _supplies,
     _backOffice,
@@ -162,7 +168,21 @@ class _StaffShellState extends State<StaffShell> {
     for (final a in due) {
       a.rings++;
     }
-    if (context.scope.session.alertSounds) alertSound.ring(due.last.kind);
+    final session = context.scope.session;
+    if (!session.alertSounds) return;
+    final a = due.last;
+    final repo = context.repo;
+    final label = a.tableId == null ? '' : repo.tableById(a.tableId!).label;
+    alertSound.ring(
+      a.kind,
+      say: session.alertVoice
+          ? (
+              text: spokenText(a, label, session.lang),
+              lang: session.lang,
+              english: spokenText(a, label, 'en'),
+            )
+          : null,
+    );
   }
 
   @override
@@ -290,6 +310,14 @@ List<_Action> _commonActions(BuildContext context) {
           : Icons.notifications_off_rounded,
       label: context.t(session.alertSounds ? 'soundOn' : 'soundOff'),
       onTap: session.toggleAlertSounds,
+    ),
+    (
+      key: 'voice',
+      icon: session.alertVoice
+          ? Icons.record_voice_over_rounded
+          : Icons.voice_over_off_rounded,
+      label: context.t(session.alertVoice ? 'voiceOn' : 'voiceOff'),
+      onTap: session.toggleAlertVoice,
     ),
     (
       key: 'about',
@@ -605,25 +633,34 @@ class _AlertBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final table = context.repo.tableById(alert.tableId).label;
+    final id = alert.tableId;
+    final table = id == null ? '' : context.repo.tableById(id).label;
     final title = context
         .t(switch (alert.kind) {
           AlertKind.newOrder => 'alertNewOrder',
           AlertKind.foodReady => 'alertFoodReady',
           AlertKind.kitchenIssue => 'alertIssue',
           AlertKind.billRequested => 'alertBill',
+          AlertKind.paid => 'alertPaid',
+          AlertKind.tipAdded => 'alertTip',
         })
-        .replaceFirst('{t}', table);
-    final target = switch (alert.role) {
-      StaffRole.kitchen => '/kitchen',
-      StaffRole.cashier => '/cashier',
-      _ => '/waiter',
+        .replaceFirst('{t}', table)
+        .replaceFirst('{a}', formatBirr(alert.amountSantim ?? 0));
+    final target = switch (alert.kind) {
+      AlertKind.tipAdded => '/tips',
+      _ => switch (alert.role) {
+        StaffRole.kitchen => '/kitchen',
+        StaffRole.cashier => '/cashier',
+        _ => '/waiter',
+      },
     };
     final icon = switch (alert.kind) {
       AlertKind.newOrder => Icons.soup_kitchen_rounded,
       AlertKind.foodReady => Icons.room_service_rounded,
       AlertKind.kitchenIssue => Icons.report_problem_rounded,
       AlertKind.billRequested => Icons.receipt_long_rounded,
+      AlertKind.paid => Icons.task_alt_rounded,
+      AlertKind.tipAdded => Icons.volunteer_activism_rounded,
     };
     final issue = alert.kind == AlertKind.kitchenIssue;
     return SafeArea(

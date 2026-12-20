@@ -144,7 +144,9 @@ class Order {
     this.status = OrderStatus.newOrder,
     this.fromGuestQr = false,
     TaxSettings? tax,
-  }) : tax = tax ?? TaxSettings.initial;
+    DateTime? placedAt,
+  }) : tax = tax ?? TaxSettings.initial,
+       placedAt = placedAt ?? DateTime.now();
   final String id;
   final int number;
   final String tableId;
@@ -153,6 +155,15 @@ class Order {
   int minutesAgo;
   OrderStatus status;
   final bool fromGuestQr;
+
+  /// When the order was sent. "My day" lists only today's orders, so the
+  /// list starts empty every morning.
+  DateTime placedAt;
+
+  /// When the kitchen finished it, the waiter served it, the table paid.
+  DateTime? readyAt;
+  DateTime? servedAt;
+  DateTime? paidAt;
 
   /// Tax/service rules in force when the order was taken (snapshot), so a
   /// later settings change never rewrites an existing bill.
@@ -369,6 +380,12 @@ enum AlertKind {
 
   /// Waiter asked for the bill: the cashier hears it.
   billRequested,
+
+  /// Cashier closed the bill (receipt done): the table's waiter hears it.
+  paid,
+
+  /// Cashier recorded a tip for a waiter: that waiter hears it.
+  tipAdded,
 }
 
 /// A ring for the staff who must act next. In the real app the hub sends
@@ -378,14 +395,20 @@ class StaffAlert {
   StaffAlert({
     required this.id,
     required this.kind,
-    required this.tableId,
+    this.tableId,
     this.orderId,
     this.staffId,
+    this.amountSantim,
   });
   final int id;
   final AlertKind kind;
-  final String tableId;
+
+  /// The table it is about; null for a tip.
+  final String? tableId;
   final String? orderId;
+
+  /// The tip amount, for [AlertKind.tipAdded].
+  final int? amountSantim;
 
   /// One person (the order's waiter), or null for everyone in the role.
   final String? staffId;
@@ -397,7 +420,10 @@ class StaffAlert {
   /// The role that must act.
   StaffRole get role => switch (kind) {
     AlertKind.newOrder => StaffRole.kitchen,
-    AlertKind.foodReady || AlertKind.kitchenIssue => StaffRole.waiter,
+    AlertKind.foodReady ||
+    AlertKind.kitchenIssue ||
+    AlertKind.paid ||
+    AlertKind.tipAdded => StaffRole.waiter,
     AlertKind.billRequested => StaffRole.cashier,
   };
 
@@ -406,6 +432,8 @@ class StaffAlert {
   bool isFor(StaffMember me, String route) {
     if (acknowledged) return false;
     if (me.role == StaffRole.owner) {
+      // A tip is personal: only the waiter who got it hears it.
+      if (kind == AlertKind.tipAdded) return false;
       return route ==
           switch (role) {
             StaffRole.kitchen => '/kitchen',

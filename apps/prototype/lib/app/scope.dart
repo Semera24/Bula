@@ -31,6 +31,15 @@ class SessionState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// After the tone, the phone says what happened ("Food is ready, table
+  /// 5"), for staff with the phone in a pocket or on headphones.
+  bool alertVoice = true;
+
+  void toggleAlertVoice() {
+    alertVoice = !alertVoice;
+    notifyListeners();
+  }
+
   void toggleSidebar() {
     sidebarOpen = !sidebarOpen;
     notifyListeners();

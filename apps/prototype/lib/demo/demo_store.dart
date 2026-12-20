@@ -31,9 +31,10 @@ class DemoRestaurantStore extends ChangeNotifier
 
   void _alert(
     AlertKind kind,
-    String tableId, {
+    String? tableId, {
     String? orderId,
     String? staffId,
+    int? amountSantim,
   }) => _alerts.add(
     StaffAlert(
       id: ++_alertId,
@@ -41,6 +42,7 @@ class DemoRestaurantStore extends ChangeNotifier
       tableId: tableId,
       orderId: orderId,
       staffId: staffId,
+      amountSantim: amountSantim,
     ),
   );
 
@@ -81,9 +83,20 @@ class DemoRestaurantStore extends ChangeNotifier
         lines: [for (final (id, q) in items) OrderLine(_item(id), q)],
         notify: false,
       );
+      // Demo history: placed [mins] ago, but never before today's opening,
+      // so "My day" shows the seeded orders whatever the time.
+      final now = DateTime.now();
+      final opened = DateTime(now.year, now.month, now.day);
+      final at = now.subtract(Duration(minutes: mins - 2));
       o
         ..status = st
-        ..minutesAgo = mins - 2;
+        ..minutesAgo = mins - 2
+        ..placedAt = at.isBefore(opened) ? opened : at;
+      if (st == OrderStatus.ready || st == OrderStatus.served) {
+        o.readyAt = o.placedAt.add(const Duration(minutes: 12));
+        if (o.readyAt!.isAfter(now)) o.readyAt = now;
+      }
+      if (st == OrderStatus.served) o.servedAt = o.readyAt;
       table.status = switch (st) {
         OrderStatus.ready => TableStatus.ready,
         _ => TableStatus.ordered,
@@ -306,7 +319,9 @@ class DemoRestaurantStore extends ChangeNotifier
       OrderStatus.served => OrderStatus.served,
       OrderStatus.paid => OrderStatus.paid,
     };
+    if (o.status == OrderStatus.served) o.servedAt ??= DateTime.now();
     if (o.status == OrderStatus.ready) {
+      o.readyAt = DateTime.now();
       for (final l in o.lines) {
         l.readyQty = l.qty;
       }
@@ -405,11 +420,17 @@ class DemoRestaurantStore extends ChangeNotifier
   }
 
   void _close(String tableId) {
-    // Paid: nothing about this table needs anyone any more.
+    // Paid: nothing about this table needs anyone any more...
     _settle((a) => a.tableId == tableId);
+    final now = DateTime.now();
     for (final o in ordersForTable(tableId)) {
-      o.status = OrderStatus.paid;
+      o
+        ..status = OrderStatus.paid
+        ..paidAt = now;
     }
+    // ...except its waiter, who hears that the bill is closed.
+    final waiter = tableById(tableId).waiterId;
+    if (waiter != null) _alert(AlertKind.paid, tableId, staffId: waiter);
     tableById(tableId)
       ..status = TableStatus.free
       ..guests = 0
@@ -434,6 +455,7 @@ class DemoRestaurantStore extends ChangeNotifier
       t.cashSantim += santim;
     }
     t.paidOut = false;
+    _alert(AlertKind.tipAdded, null, staffId: waiterId, amountSantim: santim);
     notifyListeners();
   }
 

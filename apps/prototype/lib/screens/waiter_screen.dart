@@ -32,6 +32,7 @@ class WaiterScreen extends StatefulWidget {
 class _WaiterScreenState extends State<WaiterScreen> {
   String area = 'indoor';
   bool mineOnly = false;
+  TableSort sort = TableSort.number;
 
   // The route guard guarantees a signed-in user here.
   String get me => context.scope.session.staffId!;
@@ -53,10 +54,10 @@ class _WaiterScreenState extends State<WaiterScreen> {
           for (final l in o.lines)
             if (l.issue != null) (o, l),
     ];
-    final tables = [
+    final tables = sortTables([
       for (final t in repo.tables)
         if (t.area == area && (!mineOnly || t.waiterId == waiter.id)) t,
-    ];
+    ], sort);
     final w = MediaQuery.sizeOf(context).width;
     final cols = w >= 1100
         ? 6
@@ -140,6 +141,32 @@ class _WaiterScreenState extends State<WaiterScreen> {
                       selected: mineOnly,
                       onTap: () => setState(() => mineOnly = !mineOnly),
                     ),
+                    PopupMenuButton<TableSort>(
+                      key: const Key('waiter-sort'),
+                      tooltip: context.t('sortBy'),
+                      icon: Icon(
+                        Icons.sort_rounded,
+                        color: sort == TableSort.number
+                            ? BulaColors.ink
+                            : BulaColors.brand,
+                      ),
+                      initialValue: sort,
+                      onSelected: (v) => setState(() => sort = v),
+                      itemBuilder: (_) => [
+                        for (final s in TableSort.values)
+                          PopupMenuItem(
+                            key: Key('waiter-sort-${s.name}'),
+                            value: s,
+                            child: Text(
+                              context.t(switch (s) {
+                                TableSort.number => 'sortTable',
+                                TableSort.status => 'sortStatus',
+                                TableSort.waiting => 'sortWaiting',
+                              }),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -161,6 +188,32 @@ class _WaiterScreenState extends State<WaiterScreen> {
       ),
     );
   }
+}
+
+/// How the waiter's floor is ordered.
+enum TableSort { number, status, waiting }
+
+/// [tables] in floor order (number), most urgent first (status: food ready,
+/// bill asked, ordered, seated, free), or seated longest first (waiting).
+List<DiningTable> sortTables(List<DiningTable> tables, TableSort sort) {
+  int urgency(TableStatus s) => switch (s) {
+    TableStatus.ready => 0,
+    TableStatus.billRequested => 1,
+    TableStatus.ordered => 2,
+    TableStatus.seated => 3,
+    TableStatus.free => 4,
+  };
+  final floor = {for (var i = 0; i < tables.length; i++) tables[i].id: i};
+  return [...tables]..sort((a, b) {
+    final first = switch (sort) {
+      TableSort.number => 0,
+      TableSort.status => urgency(a.status) - urgency(b.status),
+      TableSort.waiting =>
+        (b.status == TableStatus.free ? -1 : b.seatedMinutesAgo) -
+            (a.status == TableStatus.free ? -1 : a.seatedMinutesAgo),
+    };
+    return first != 0 ? first : floor[a.id]! - floor[b.id]!;
+  });
 }
 
 Bilingual _areaName(String a) => switch (a) {

@@ -75,10 +75,23 @@ void main() {
     await t.pumpAndSettle();
     final menu = find.byKey(const Key('staff-menu'));
     expect(menu, findsOneWidget);
-    for (final r in ['/pos', '/tips', '/supplies', '/admin', '/onboarding']) {
+    for (final r in [
+      '/pos',
+      '/today',
+      '/tips',
+      '/supplies',
+      '/admin',
+      '/onboarding',
+    ]) {
       expect(find.byKey(Key('menu-$r')), findsOneWidget, reason: r);
     }
     // A waiter's menu offers no owner screens.
+    await t.scrollUntilVisible(
+      find.byKey(const Key('menu-signout')),
+      120,
+      scrollable: find.descendant(of: menu, matching: find.byType(Scrollable)),
+    );
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('menu-signout')));
     await t.pumpAndSettle();
     expect(session(t).staffId, isNull);

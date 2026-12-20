@@ -7,8 +7,12 @@ import 'package:material_ui/material_ui.dart';
 
 class RecordingSound implements AlertSound {
   final rung = <AlertKind>[];
+  final said = <Spoken?>[];
   @override
-  Future<void> ring(AlertKind kind) async => rung.add(kind);
+  Future<void> ring(AlertKind kind, {Spoken? say}) async {
+    rung.add(kind);
+    said.add(say);
+  }
 }
 
 late RecordingSound sound;
@@ -130,5 +134,64 @@ void main() {
       await t.pump(const Duration(seconds: 21));
     }
     expect(sound.rung, hasLength(4));
+  });
+
+  testWidgets('the phone says what happened, in the staff language', (t) async {
+    await start(t);
+    await openAs(t, 's-tigist', '/kitchen');
+    send(t, table: 't5');
+    await t.pumpAndSettle();
+    expect(sound.said.last?.text, 'New order, table 5');
+    expect(sound.said.last?.lang, 'en');
+
+    scope(t).session.toggleLang();
+    send(t, table: 't1');
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 1));
+    expect(sound.said.last?.text, 'አዲስ ትዕዛዝ፣ ጠረጴዛ 1');
+    expect(sound.said.last?.lang, 'am');
+    expect(sound.said.last?.english, 'New order, table 1');
+
+    // Voice off: the tone still rings, nothing is said.
+    scope(t).session.toggleAlertVoice();
+    send(t, table: 't3');
+    await t.pumpAndSettle();
+    expect(sound.rung, hasLength(3));
+    expect(sound.said.last, isNull);
+  });
+
+  testWidgets('cashier closing the bill rings that table\'s waiter', (t) async {
+    await start(t);
+    final repo = scope(t).repo;
+    // T2 is Abebe's table in the demo data.
+    repo.requestBill('t2');
+    repo.startPayment('t2', PayMethod.cash);
+    await openAs(t, 's-hirut', '/waiter');
+    expect(sound.rung, isEmpty, reason: 'not her table');
+    await openAs(t, 's-abebe', '/waiter');
+    expect(sound.rung, [AlertKind.paid]);
+    expect(find.text('Paid · T2'), findsOneWidget);
+    expect(sound.said.last?.text, 'Table 2 is paid. The receipt is done.');
+
+    // A matched mobile-money payment does the same.
+    repo.seatTable('t3', 2, 's-abebe');
+    send(t, table: 't3');
+    final p = repo.startPayment('t3', PayMethod.telebirr);
+    await t.pumpAndSettle();
+    expect(sound.rung.where((k) => k == AlertKind.paid), hasLength(1));
+    repo.confirmPayment(p.id);
+    await t.pumpAndSettle();
+    expect(find.text('Paid · T3'), findsOneWidget);
+  });
+
+  testWidgets('a recorded tip rings only that waiter', (t) async {
+    await start(t);
+    scope(t).repo.addTip('s-abebe', 5000, digital: false);
+    await openAs(t, 's-selam', '/waiter');
+    expect(sound.rung, isEmpty, reason: 'tips are personal');
+    await openAs(t, 's-abebe', '/waiter');
+    expect(sound.rung, [AlertKind.tipAdded]);
+    expect(find.text('Tip received · 50 ETB'), findsOneWidget);
+    expect(sound.said.last?.text, 'You got a tip, 50 birr');
   });
 }
