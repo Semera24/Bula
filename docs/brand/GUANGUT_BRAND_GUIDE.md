@@ -268,8 +268,7 @@ Splash screen: solid `#0B5FA5`, with the app's mark centred. Web `manifest.json`
 - Subtitle under the word mark: "Guangut Software". Bula sets it as text in blue `#0B5FA5`, monospace-style, as on the company's mockups.
 - Clear space: at least the height of one star on every side. Smallest width: 160 px on screens.
 - On blue or dark backgrounds, put the logo on a white card. Don't place it straight on the gradient.
-- **Credit (About page):** "Developed by Yonas Sayfu", "Company: Guangut Software (ጓንጉት ሶፍትዌር)", "Contact: guanguttechplush@gmail.com", "© 2026 Guangut Software".
-  - ⚠ Confirm the contact address before release. The owner typed `guanguttechplush@gmail.com` ("plush"); check that this spelling is intended.
+- **Credit (About page):** "Developed by Yonas Sayfu", "Company: Guangut Software (ጓንጉት ሶፍትዌር)", "Contact: guanguttechplus@gmail.com", "© 2026 Guangut Software".
 - The product mark (for example Bula's bowl) sits on the shine tile and is different from the company logo. Each app keeps its own product mark and uses the company logo only on About and splash credits.
 
 ---

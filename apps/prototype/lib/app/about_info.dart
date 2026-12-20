@@ -5,4 +5,4 @@ const String appVersion = '0.1.0 (prototype)';
 const String developerName = 'Yonas Sayfu';
 const String companyName = 'Guangut Software';
 const String companyNameAm = 'ጓንጉት ሶፍትዌር';
-const String contactEmail = 'guanguttechplush@gmail.com';
+const String contactEmail = 'guanguttechplus@gmail.com';
