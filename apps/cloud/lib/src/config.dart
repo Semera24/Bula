@@ -23,6 +23,7 @@ class CloudConfig {
     this.secureCookies = true,
     this.publicUrl,
     this.migrateOnStart = true,
+    this.trustProxy = false,
   });
 
   /// Address the HTTP server listens on. Default 127.0.0.1: behind Caddy on
@@ -46,6 +47,11 @@ class CloudConfig {
   final String? publicUrl;
   final bool migrateOnStart;
 
+  /// Requests come through a reverse proxy on this machine (Caddy), so the
+  /// client address is in `X-Forwarded-For`. Only with BULA_HOST bound to
+  /// the proxy's network; see http_util.clientAddress.
+  final bool trustProxy;
+
   /// Variables:
   /// - `BULA_HOST` (127.0.0.1), `BULA_PORT` (8080), `BULA_PUBLIC_URL`
   /// - `PGHOST` (127.0.0.1), `PGPORT` (5432), `PGDATABASE` (bula)
@@ -53,7 +59,8 @@ class CloudConfig {
   /// - `PGUSER`, `PGPASSWORD` (owner, optional; needed to migrate)
   /// - `BULA_DB_SSL` (`require` or `disable`, default disable: same host
   ///   or private network)
-  /// - `BULA_SECURE_COOKIES` (true), `BULA_MIGRATE_ON_START` (true)
+  /// - `BULA_SECURE_COOKIES` (true), `BULA_MIGRATE_ON_START` (true),
+  ///   `BULA_TRUST_PROXY` (false)
   factory CloudConfig.fromEnv(Map<String, String> env) {
     String need(String k) {
       final v = env[k];
@@ -102,6 +109,7 @@ class CloudConfig {
       secureCookies: flag('BULA_SECURE_COOKIES', true),
       publicUrl: env['BULA_PUBLIC_URL'],
       migrateOnStart: flag('BULA_MIGRATE_ON_START', true),
+      trustProxy: flag('BULA_TRUST_PROXY', false),
     );
   }
 

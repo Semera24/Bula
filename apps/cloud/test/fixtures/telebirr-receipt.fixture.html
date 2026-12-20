@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- MADE-UP test fixture. It copies only the STRUCTURE of the public telebirr
+     receipt page as seen once on 2026-12-20 (bilingual labels, label cell
+     then value cell, then an invoice table). Every name, number and amount
+     here is invented. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>telebirr receipt</title>
+<style>td { padding: 4px; } .x { color: #333; }</style>
+<script>var trackingId = "not-a-label Payer Name";</script>
+</head>
+<body>
+<div class="header"><img src="logo.png" alt="telebirr"> <h3>ኢትዮ ቴሌኮም / Ethio telecom</h3></div>
+<table class="info">
+  <tr>
+    <td class="x">የከፋይ ስም/Payer Name</td>
+    <td>Test   Payer&nbsp;One</td>
+  </tr>
+  <tr>
+    <td>የከፋይ ቴሌብር ቁ./Payer telebirr no.</td>
+    <td>2519****0001</td>
+  </tr>
+  <tr><td>የከፋይ አካውንት አይነት/Payer account type</td><td>Individual</td></tr>
+  <tr>
+    <td>የገንዘብ ተቀባይ ስም/Credited Party name</td>
+    <td>  Test Company PLC </td>
+  </tr>
+  <tr>
+    <td>የገንዘብ ተቀባይ ቴሌብር ቁ./Credited party account no</td>
+    <td>2519****0099</td>
+  </tr>
+  <tr>
+    <td>የክፍያው ሁኔታ/transaction status</td>
+    <td>Completed</td>
+  </tr>
+</table>
+<br>
+<table class="invoice">
+  <tr>
+    <th>የክፍያ ቁጥር/Invoice No.</th>
+    <th>የክፍያ ቀን/Payment date</th>
+    <th>የተከፈለው መጠን/Settled Amount</th>
+  </tr>
+  <tr>
+    <td>DLK0TEST01</td>
+    <td>20-12-2026 10:15:00</td>
+    <td>300 Birr</td>
+  </tr>
+</table>
+<table class="totals">
+  <tr><td>ቅናሽ/Discount Amount</td><td>0.00 Birr</td></tr>
+  <tr><td>የአገልግሎት ክፍያ/Service fee</td><td>0.00 Birr</td></tr>
+  <tr><td>ጠቅላላ የተከፈለ/Total Paid Amount</td><td>300.00 Birr</td></tr>
+  <tr><td>የክፍያ ምክንያት/Payment Reason</td><td>0911000001</td></tr>
+</table>
+<p>Thank you for using telebirr &amp; ethio telecom</p>
+</body>
+</html>

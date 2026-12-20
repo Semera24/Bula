@@ -4,6 +4,8 @@
 //   dart run bin/admin.dart create-cafe <tenant> <name> <branch> <branch name>
 //   dart run bin/admin.dart add-owner <tenant> <login> <display name>
 //       (password from BULA_NEW_PASSWORD, never on the command line)
+//   dart run bin/admin.dart add-operator <login> <display name> [admin|viewer]
+//       (password from BULA_NEW_PASSWORD)
 //   dart run bin/admin.dart add-hub <tenant> <branch> <hub>
 //       (prints the hub token once)
 import 'dart:io';
@@ -54,6 +56,22 @@ Future<void> main(List<String> args) async {
           password: pw,
         );
         stdout.writeln('Account $id created.');
+      case ['add-operator', final l, final name, ...final rest]
+          when rest.length <= 1:
+        final pw = Platform.environment['BULA_NEW_PASSWORD'];
+        if (pw == null) {
+          stderr.writeln('Set BULA_NEW_PASSWORD for the new account.');
+          exitCode = 2;
+          return;
+        }
+        final id = await addOperator(
+          c,
+          login: l,
+          displayName: name,
+          password: pw,
+          role: rest.isEmpty ? 'admin' : rest.single,
+        );
+        stdout.writeln('Operator $id created.');
       case ['add-hub', final t, final b, final hub]:
         final token = await addHub(c, tenantId: t, branchId: b, hubId: hub);
         stdout.writeln(
@@ -62,7 +80,7 @@ Future<void> main(List<String> args) async {
         stdout.writeln(token);
       default:
         stderr.writeln(
-          'Commands: migrate | create-cafe | add-owner | add-hub (see the top of bin/admin.dart)',
+          'Commands: migrate | create-cafe | add-owner | add-operator | add-hub (see the top of bin/admin.dart)',
         );
         exitCode = 64;
     }

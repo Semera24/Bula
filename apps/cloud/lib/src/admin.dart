@@ -70,6 +70,38 @@ Future<String> addWebAccount(
   return id;
 }
 
+/// A Guangut operator for `/admin`: `admin` may change things, `viewer`
+/// may only look.
+Future<String> addOperator(
+  Session owner, {
+  required String login,
+  required String displayName,
+  required String password,
+  String role = 'admin',
+  int iterations = passwordIterations,
+}) async {
+  final problem = passwordProblem(password);
+  if (problem != null) throw ArgumentError(problem);
+  if (role != 'admin' && role != 'viewer') {
+    throw ArgumentError('role is admin or viewer');
+  }
+  final l = login.trim().toLowerCase();
+  if (l.isEmpty || l.length > 200) throw ArgumentError('login is empty');
+  final id = 'op-${newToken().substring(0, 12).toLowerCase()}';
+  await owner.execute(
+    'INSERT INTO operator_account (id, login, display_name, role, '
+    r'password_hash) VALUES ($1, $2, $3, $4, $5)',
+    parameters: [
+      id,
+      l,
+      displayName,
+      role,
+      hashPassword(password, iterations: iterations),
+    ],
+  );
+  return id;
+}
+
 /// Registers the hub that writes for a branch and returns its token. The
 /// token is shown once; only its hash is stored.
 Future<String> addHub(

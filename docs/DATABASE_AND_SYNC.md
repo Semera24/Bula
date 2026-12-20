@@ -21,6 +21,8 @@ The café hub keeps working offline on **SQLite** (encrypted, D-25). The cloud, 
 
 ## Why PostgreSQL on Zergaw
 
+> Note (D-35, 2026-12-21): the first host is now a Contabo VPS shared with Weraje Ale; Zergaw is the in-country fallback. The reasons for PostgreSQL below still hold.
+
 - Zergaw Cloud sells Ethiopian-hosted Cloud Servers: dedicated vCPU, RAM and SSD (https://zergaw.com/cloud-server/). That is a VPS, so we install PostgreSQL ourselves. Its shared hosting plans (https://zergaw.com/shared-hosting-platform/) normally offer only MySQL/MariaDB through a control panel, and Zergaw lists no managed PostgreSQL product. **So choose a Cloud Server plan, not shared hosting.** Bula does not buy anything: the owner chooses and pays for the plan.
 - PostgreSQL gives row-level security, so one café can never read another café's rows even if API code has a bug. It also gives transactional DDL (a failed migration leaves nothing half-done) and strict types and CHECK constraints that match the hub's STRICT SQLite tables.
 - Fallback if only shared hosting is possible: MySQL 8 can host the same tables, but has no row-level security. A MySQL dialect would be added to the same generator. Not built.
@@ -105,6 +107,18 @@ Added 2026-12-21 by `apps/cloud` (migration `cloud_0001_web_auth`, recorded in `
 | `cloud_migration` | applied migrations and their SHA-256 | read |
 
 Accounts and hub tokens are created by the operator (`apps/cloud/bin/admin.dart`) until the sign-up and pairing screens exist. PINs stay on the hub (D-29).
+
+W2 (migration `cloud_0002_subscriptions`, 2026-12-21) adds Bula's own business with cafés: subscriptions and account deletion. Also cloud-only, also without row-level security (the payer is not signed in, and operators work across cafés).
+
+| Table | Holds | API role may |
+|---|---|---|
+| `operator_account`, `operator_session` | Bula staff sign-in for `/admin` (admin or viewer), same rules as `web_account` | accounts: read, change only the lockout columns; sessions: read, add, delete |
+| `cloud_setting` | receiver name and number, receipt age limit | read, add, change |
+| `sub_plan` | plans: months and price in santim; one active plan per price | read, add, change |
+| `sub_payment` | one row per telebirr transaction number (unique): status, plan, amount, paid at, reason, tries, who decided. SHA-256 of the status-link token and of the code. Never the SMS, the payer's name or the balance | read, add, change |
+| `activation_code` | SHA-256 of each code, months, from a payment or an operator, used by which café and when, cancelled | read, add, change |
+| `tenant_subscription` | paid until, per café | read, add, change |
+| `deletion_request` | contact, café name, reason, status. When closed the contact is masked and the reason removed; deleted 90 days after closing | read, add, change, delete |
 
 ## Commands (hub)
 

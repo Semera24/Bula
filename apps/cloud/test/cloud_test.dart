@@ -158,7 +158,13 @@ void main() {
     pool = Pool<Object?>.withEndpoints([
       config.endpoint(config.api),
     ], settings: config.poolSettings(max: 4));
-    server = CloudServer(pool: pool, config: config, clock: () => now);
+    server = CloudServer(
+      pool: pool,
+      config: config,
+      clock: () => now,
+      runJobs: false,
+      fetchReceipt: (_) async => const FetchResult(FetchStatus.unreachable),
+    );
     await server.start();
   });
 
@@ -189,8 +195,9 @@ void main() {
     }
     final res = await req.close();
     final text = await utf8.decodeStream(res);
-    final json = text.isEmpty
-        ? <String, Object?>{}
+    final json =
+        text.isEmpty || res.headers.contentType?.mimeType != 'application/json'
+        ? <String, Object?>{'html': text}
         : (jsonDecode(text) as Map).cast<String, Object?>();
     return (res.statusCode, json, res);
   }
@@ -201,6 +208,7 @@ void main() {
       '0002_staff_rbac',
       '0003_kitchen_bills',
       'cloud_0001_web_auth',
+      'cloud_0002_subscriptions',
     ]);
     expect(await migrate(owner, apiRole: config.api.user), isEmpty);
     await checkSchema(pool);
@@ -476,7 +484,7 @@ void main() {
     ) => call('POST', '/api/auth/login', body: {'login': l, 'password': p});
 
     Cookie? sessionOf(HttpClientResponse r) =>
-        r.cookies.where((c) => c.name == sessionCookie).firstOrNull;
+        r.cookies.where((c) => c.name == sessionCookieName).firstOrNull;
 
     test('sign in, see my café, sign out', () async {
       final (s, b, res) = await login(' Owner@Example.TEST ', ownerPassword);
@@ -493,7 +501,7 @@ void main() {
       final me = await call(
         'GET',
         '/api/me',
-        cookie: Cookie(sessionCookie, c.value),
+        cookie: Cookie(sessionCookieName, c.value),
       );
       expect(me.$1, 200);
       expect(me.$2['name'], 'Selamawit Haile');
@@ -506,13 +514,13 @@ void main() {
         'POST',
         '/api/auth/logout',
         body: {},
-        cookie: Cookie(sessionCookie, c.value),
+        cookie: Cookie(sessionCookieName, c.value),
       );
       expect(out.$1, 200);
       final after = await call(
         'GET',
         '/api/me',
-        cookie: Cookie(sessionCookie, c.value),
+        cookie: Cookie(sessionCookieName, c.value),
       );
       expect(after.$1, 401);
     });
@@ -542,7 +550,7 @@ void main() {
 
     test('sessions expire after 12 hours; forged cookies fail', () async {
       final (_, _, res) = await login(ownerLogin, ownerPassword);
-      final c = Cookie(sessionCookie, sessionOf(res)!.value);
+      final c = Cookie(sessionCookieName, sessionOf(res)!.value);
       now = now.add(const Duration(hours: 11));
       expect((await call('GET', '/api/me', cookie: c)).$1, 200);
       now = now.add(const Duration(hours: 2));
@@ -551,7 +559,7 @@ void main() {
         (await call(
           'GET',
           '/api/me',
-          cookie: Cookie(sessionCookie, newToken()),
+          cookie: Cookie(sessionCookieName, newToken()),
         )).$1,
         401,
       );

@@ -141,3 +141,11 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - Fixed: the "Commands (hub)" heading in `docs/DATABASE_AND_SYNC.md` had been dropped by the Phase 2 doc edit (9db0ae5); restored.
 - Not done: hub side of the upload (the hub does not call the cloud yet), W2–W4.
 - Local commit only; not pushed.
+
+## 2026-12-21 — W2: public pages and subscription payments (D-35)
+- Owner chose a separate company telebirr number for Bula (not Weraje Ale's). It is set in the operator pages, never in code.
+- `apps/cloud`: telebirr receipt parser and checks ported from Weraje Ale's `telebirr.js` (amounts in santim from digits, no floating point; Addis time); public pages `/`, `/privacy`, `/delete-account`, `/pay` and private status links `/pay/s/<token>` (English, draft Amharic, no scripts, CSP); waiting payments checked again every 5 minutes and flagged after 24 hours; activation codes (`BU-XXXX-XXXX-XXXX`, only SHA-256 stored) redeemed by the café owner at `POST /api/me/activate`; operator pages under `/admin` (payments, codes, plans and receiver, deletion requests; admin and viewer roles; per-session form tokens); `admin.dart add-operator`; migration `cloud_0002_subscriptions`.
+- Tests: `apps/cloud` 33 pass on local PostgreSQL 17 (18 W1, 7 receipt parser and checks, 8 W2 end to end over HTTP with a made-up receipt and no network: closed pay page, settings and plans, form tokens and viewer refusal, verified payment → code → paid until, code and transaction reuse refused, other café refused, unreadable receipt → waiting → verified or flagged after 24 h, wrong amount and too old flagged, approve and reject, operator codes and cancel, deletion request masked and pruned, Amharic page, SMS and balance not stored, logs without tokens or codes). analyze clean.
+- Looked at the pages in the browser pane on 127.0.0.1:8091 (test database, fetcher that never reaches the network): pay page, status link, operator payments and codes, Amharic pay page, delete-account form. The server log showed `/pay/s/…` with the token hidden. Server stopped after the check.
+- Not done: the app side (where the owner types the code), the office-phone SMS fallback for payments, Amharic native review, privacy policy review by the owner and a lawyer.
+- Local commit only; not pushed.

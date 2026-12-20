@@ -1,12 +1,14 @@
-# Bula cloud API (W1)
+# Bula cloud API (W1, W2)
 
 The server the café hubs send their events to, and the owner's web sign-in.
 Dart, so it runs hub_core's own schema, money and projection code (D-27,
 D-35). Plain `dart:io`; the only new package is the PostgreSQL driver
 `postgres` 3.7.2.
 
-Not built yet: the public pages and subscription payments (W2), the owner
-dashboard (W3) and the container image (W4).
+W2 adds the public pages (landing, privacy, account deletion), the
+subscription pay page with the telebirr receipt check, activation codes and
+the operator pages under `/admin`. Not built yet: the owner dashboard (W3)
+and the container image (W4).
 
 ## Endpoints
 
@@ -16,7 +18,53 @@ dashboard (W3) and the container image (W4).
 | `POST /api/hub/sync` | a café hub, `Authorization: Bearer <hub token>` | body `{"writer_generation": n, "events": [...]}` (at most 1,000 events, 4 MB). Answer `{"status": "accepted" \| "gap" \| "conflict" \| "staleWriter" \| "unknownBranch", "received_seq": n}`. The hub resends from `received_seq + 1` |
 | `POST /api/auth/login` | owner or manager | `{"login", "password"}`. Sets the session cookie |
 | `POST /api/auth/logout` | signed in | ends the session |
-| `GET /api/me` | signed in | name, role, café |
+| `GET /api/me` | signed in | name, role, café, `paid_until` |
+| `POST /api/me/activate` | café owner | `{"code": "BU-…"}`. Adds the code's months to `paid_until` (from today, or from the current end if later). 10 tries per 10 minutes per account; an unknown, used or cancelled code gets one answer |
+
+### Public pages (HTML, no scripts)
+
+English by default, Amharic with `?lang=am` (the Amharic is a draft for a
+native speaker to check).
+
+| Path | What |
+|---|---|
+| `GET /` | landing |
+| `GET /privacy` | privacy policy (English in full, Amharic summary) |
+| `GET, POST /delete-account` | ask for an account to be deleted (5 per 10 minutes per address) |
+| `GET /pay` | the company telebirr number and the plans; 503 until an operator sets the receiver |
+| `POST /pay` | paste the telebirr SMS, the receipt link or the transaction number (10 per 10 minutes per address). Only the transaction number is kept. Answers with a redirect to a private status link `/pay/s/<token>` |
+| `GET /pay/s/<token>` | waiting, paid (with the activation code), flagged or rejected |
+
+How a payment is checked:
+
+1. The server reads the receipt from `transactioninfo.ethiotelecom.et`
+   (certificates checked, 60 s timeout).
+2. It must be completed, paid to the receiver set in the operator pages
+   (same name, same last 4 digits), for the price of an active plan, and
+   not older than `max_age_days` (default 3).
+3. If all pass, the payment is verified and the status link shows the code.
+   If one fails, it is flagged for an operator. If the receipt cannot be
+   read, it waits and is checked again every 5 minutes; after 24 hours it
+   is flagged.
+
+The code is derived from the status-link token, so the server stores only
+the SHA-256 of each. A transaction number can be used once.
+
+### Operator pages (`/admin`)
+
+Bula staff only. Accounts come from `admin.dart add-operator`; cookie
+`bula_op` (path `/admin`, HttpOnly, SameSite=Strict); every form carries a
+token tied to the session. Admins can change things; viewers can only look
+and see the receiver number masked.
+
+- Payments: flagged, waiting, verified and rejected; approve with a plan,
+  reject with a reason the payer sees, check the receipt again.
+- Codes: make a code for cash or other payments (shown once), cancel an
+  unused one.
+- Plans and receiver: the receiver name and number (Bula's own company
+  number, not Weraje Ale's), the age limit, the plans and their prices.
+- Delete requests: mark done or dismissed. Then the contact is masked and
+  the reason removed; closed requests are deleted after 90 days.
 
 Answers are JSON. Requests with a body must be `Content-Type:
 application/json`; this also blocks cross-site form posts.
@@ -43,7 +91,14 @@ application/json`; this also blocks cross-site form posts.
   Secure unless `BULA_SECURE_COOKIES=false` (local tests only). Sessions
   last 12 hours, and only their SHA-256 is stored.
 - **Logs** carry method, path, status and time only. Never bodies,
-  tokens, passwords, amounts or client addresses.
+  query strings, tokens (status links show as `/pay/s/…`), passwords,
+  amounts or client addresses.
+- **Pasted SMS.** Only the transaction number is taken from it. The SMS,
+  the payer's name and the balance are never stored or logged.
+- **Pages** are sent with a Content-Security-Policy that allows no scripts.
+- **Client address** for rate limits is the connection's, or with
+  `BULA_TRUST_PROXY=true` the last `X-Forwarded-For` entry (only behind
+  Caddy).
 - **Database TLS.** `BULA_DB_SSL=require` checks the server certificate
   (`verify-full`). Certificate checks are never turned off.
 
@@ -58,6 +113,7 @@ application/json`; this also blocks cross-site form posts.
 | `BULA_DB_SSL` | disable | `require` when the database is on another machine |
 | `BULA_SECURE_COOKIES` | true | |
 | `BULA_MIGRATE_ON_START` | true | |
+| `BULA_TRUST_PROXY` | false | true only behind the reverse proxy |
 
 ## Database migrations
 
@@ -66,7 +122,10 @@ At start, as the owner role, the server applies whatever is missing:
 1. hub_core's generated cloud schema (`db/postgres/0001`–`0003`, the same
    text as in Git);
 2. the cloud-only `cloud_0001_web_auth`, which adds `web_account`,
-   `web_session` and `hub_credential`.
+   `web_session` and `hub_credential`;
+3. `cloud_0002_subscriptions` (W2): operator accounts and sessions,
+   settings, plans, payments, activation codes, paid-until per café and
+   deletion requests.
 
 Each migration is recorded with its SHA-256. If an applied one later has
 different text, the server stops: write a new migration instead of
@@ -85,11 +144,17 @@ dart run bin/server.dart
 dart run bin/admin.dart create-cafe cafe-a "Café A" main "Main"
 $env:BULA_NEW_PASSWORD = '<a password>'; dart run bin/admin.dart add-owner cafe-a owner@example.test "Owner name"
 dart run bin/admin.dart add-hub cafe-a main hub-1
+$env:BULA_NEW_PASSWORD = '<a password>'; dart run bin/admin.dart add-operator op@example.test "Operator name" admin
 ```
+
+Then sign in at `/admin`, set the receiver and the plans under "Plans and
+receiver", and `/pay` opens.
 
 ## Tests
 
 Run `dart test`, from `apps/cloud`. It needs local PostgreSQL 17; without
 it, the database tests are skipped. They use their own
-`bula_cloud_test` database and the made-up café shared with hub_core's
-tests.
+`bula_cloud_test` and `bula_cloud_pay_test` databases and the made-up café
+shared with hub_core's tests. Receipts in tests are made up
+(`test/fixtures/telebirr-receipt.fixture.html`) and never fetched from the
+network.
