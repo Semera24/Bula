@@ -1,6 +1,6 @@
 # Bula progress
 Initial state: requirements packet only; not yet implemented.
-Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate pending; awaiting owner review.
+Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engine and the prototype; app ↔ hub database wiring deferred by the owner. Earlier: phase 1 physical gates pending (see below).
 | Task | Status | Evidence | Blocker | Next action |
 |---|---|---|---|---|
 | BULA-000 | Done (design only) 2026-12-19 | docs/phase0/00–07; environment check commands listed in 00 §1 | owner decisions D-01…D-14 | owner + independent review |
@@ -120,3 +120,13 @@ Current phase: 1 — BULA-101 done, BULA-102 emulator part done; physical gate p
 - Tests: prototype 51 pass (alerts 9, my day 6 new or changed); analyze clean. Checked in the browser at phone size (waiter and kitchen My day, Amharic, table sort).
 - A36: release APK 51.1 MB (SHA-256 2d1a9137…33ec) installed over USB, data kept. The phone's default speech engine is Samsung's; Google's engine is also installed, and Bula prefers it when present (wider language coverage). The phone was not driven.
 - Not yet verified: the spoken voice on the A36, and whether its Google engine has an Amharic voice (if not, it speaks English).
+
+## 2026-12-20 — Phase 2: orders and bills (BULA-201/202/203, D-34)
+- Owner: database wiring of the app comes later; go on with the next phase; no emulator tests for now.
+- Engine (`packages/hub_core`, commit 66630ee): domain schema v3 (hub migration v4, cloud `0003_kitchen_bills.sql`): kitchen start/ready/cancel columns, late-entry marks, new `bill_adjustment` table. Commands `order.start`, `order.reject`, `adjustment.request`, `adjustment.decide`; `order.place` and `payment.record` accept a paper time up to 48 h back. Four-eyes approval, open-balance checks, close refused while a request is pending. Internal receipt text (`receipt.dart`, en/am, 32 columns, "Not a fiscal receipt").
+- Tests: hub_core 129 pass on the journal store (real PostgreSQL included), 127 + 2 skipped on SQLite; new `phase2_test.dart` 22/22; schema test proves a v1→v4 step-by-step migration equals a fresh v4 database. `pg_seed_dev` reseeded local `bula_dev` (3 orders, 2 payments, 2 bill adjustments, 31 events).
+- Prototype: kitchen "Refuse order" with reasons; cashier bill with per-line remove, discount (5 %, 10 %, round down), pending approvals, paid so far and balance, pay all / half / any amount, receipt; owner dashboard approvals list and "Approval needed" alert; waiter alert when the kitchen refuses. Fixed on the way: Reconcile cards overflowed by 7 px on tablet; the "Paid" confirmation did not show on the tablet layout; the receipt did not line up on the web (now label/amount rows on screen, fixed-width text kept for printing).
+- Tests: prototype 60 pass (9 new in `bills_test.dart`); analyze clean. Checked in the browser at 1280×800: cashier asks to remove 1× Tej (pending, total unchanged) → owner approves on the dashboard (VIP 1 7,150 → 6,875 ETB) → owner discount round down 5 ETB (6,870) → receipt → half in cash (paid 3,575, balance 3,575) → kitchen refuses T11 (ticket leaves the board).
+- APK: release build 51.3 MB done; NOT installed, the A36 was not connected.
+- Not built yet: late-entry screen, waiter-side remove/discount request screen, manager delegation screen. The app still uses demo data, not the hub database.
+- Local commits only; not pushed.

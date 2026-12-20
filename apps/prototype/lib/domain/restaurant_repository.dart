@@ -51,9 +51,54 @@ abstract interface class RestaurantRepository implements Listenable {
   TaxSettings get taxSettings;
   void setTaxSettings(TaxSettings s);
 
+  /// Kitchen refuses a ticket that is not ready yet; it leaves the bill and
+  /// the waiter is told.
+  void rejectOrder(String orderId, String reason);
+
+  /// Orders as ordered (service and VAT included), before adjustments.
   BillTotals billFor(String tableId);
+
+  /// Adjustments on the table's open bill (pending, approved, rejected).
+  List<BillAdjustment> adjustmentsFor(String tableId);
+
+  /// Pending adjustments on any open bill (the owner's approval list).
+  List<BillAdjustment> get pendingAdjustments;
+
+  /// Asks to take [qty] of an order line off the bill, or for a discount
+  /// of [amountSantim]. The owner's own request is approved at once.
+  /// Null when refused: more than the open balance, or more portions than
+  /// are left on the line.
+  BillAdjustment? requestAdjustment({
+    required String tableId,
+    required AdjustmentKind kind,
+    required String reason,
+    required String requestedBy,
+    String? orderId,
+    int? lineIndex,
+    int qty = 1,
+    int amountSantim = 0,
+  });
+
+  /// Owner approves or turns down a pending adjustment. False when it can
+  /// no longer be approved (the bill was paid down below it).
+  bool decideAdjustment(int id, {required bool approve, required String by});
+
+  /// What the open bill owes: orders less approved adjustments.
+  int dueFor(String tableId);
+
+  /// Confirmed payments on the open bill.
+  int paidFor(String tableId);
+
   List<PaymentRecord> get payments;
-  PaymentRecord startPayment(String tableId, PayMethod method);
+
+  /// Pays [amountSantim] of the open balance (default: all of it). Several
+  /// payments, any methods, can share one bill. The table closes when the
+  /// balance reaches zero.
+  PaymentRecord startPayment(
+    String tableId,
+    PayMethod method, {
+    int? amountSantim,
+  });
   void confirmPayment(String paymentId);
   void resolvePayment(String paymentId);
 

@@ -153,8 +153,9 @@ class DemoRestaurantStore extends ChangeNotifier
     int amount,
     String table,
     int mins,
-    MatchState st,
-  ) {
+    MatchState st, {
+    String? tableId,
+  }) {
     _ref++;
     final code = switch (m) {
       PayMethod.telebirr => 'TB',
@@ -172,6 +173,7 @@ class DemoRestaurantStore extends ChangeNotifier
       tableLabel: table,
       minutesAgo: mins,
       state: st,
+      tableId: tableId,
     );
   }
 
@@ -273,7 +275,10 @@ class DemoRestaurantStore extends ChangeNotifier
   @override
   List<Order> ordersForTable(String tableId) => [
     for (final o in _orders)
-      if (o.tableId == tableId && o.status != OrderStatus.paid) o,
+      if (o.tableId == tableId &&
+          o.status != OrderStatus.paid &&
+          o.status != OrderStatus.cancelled)
+        o,
   ];
 
   @override
@@ -318,6 +323,7 @@ class DemoRestaurantStore extends ChangeNotifier
       OrderStatus.ready => OrderStatus.served,
       OrderStatus.served => OrderStatus.served,
       OrderStatus.paid => OrderStatus.paid,
+      OrderStatus.cancelled => OrderStatus.cancelled,
     };
     if (o.status == OrderStatus.served) o.servedAt ??= DateTime.now();
     if (o.status == OrderStatus.ready) {
@@ -354,6 +360,146 @@ class DemoRestaurantStore extends ChangeNotifier
 
   @override
   BillTotals billFor(String tableId) => BillTotals.of(ordersForTable(tableId));
+
+  @override
+  void rejectOrder(String orderId, String reason) {
+    final o = _orders.firstWhere((x) => x.id == orderId);
+    if (o.status != OrderStatus.newOrder && o.status != OrderStatus.preparing) {
+      return;
+    }
+    o
+      ..status = OrderStatus.cancelled
+      ..cancelReason = reason
+      ..cancelledAt = DateTime.now();
+    _settle((a) => a.orderId == o.id);
+    _alert(
+      AlertKind.orderRejected,
+      o.tableId,
+      orderId: o.id,
+      staffId: o.waiterId,
+    );
+    final t = tableById(o.tableId);
+    if (t.status != TableStatus.billRequested) {
+      final open = ordersForTable(t.id);
+      t.status = open.isEmpty
+          ? TableStatus.seated
+          : open.any((x) => x.status == OrderStatus.ready)
+          ? TableStatus.ready
+          : TableStatus.ordered;
+    }
+    notifyListeners();
+  }
+
+  final List<BillAdjustment> _adjustments = [];
+  int _adjustmentId = 0;
+
+  @override
+  List<BillAdjustment> adjustmentsFor(String tableId) => [
+    for (final a in _adjustments)
+      if (a.tableId == tableId && !a.closed) a,
+  ];
+
+  @override
+  List<BillAdjustment> get pendingAdjustments => [
+    for (final a in _adjustments)
+      if (!a.closed && a.status == AdjustmentStatus.pending) a,
+  ];
+
+  @override
+  int dueFor(String tableId) =>
+      billFor(tableId).total -
+      adjustmentsFor(tableId)
+          .where((a) => a.status == AdjustmentStatus.approved)
+          .fold(0, (s, a) => s + a.amountSantim);
+
+  @override
+  int paidFor(String tableId) => _payments
+      .where(
+        (p) =>
+            p.tableId == tableId && !p.closed && p.state == MatchState.matched,
+      )
+      .fold(0, (s, p) => s + p.amountSantim);
+
+  @override
+  BillAdjustment? requestAdjustment({
+    required String tableId,
+    required AdjustmentKind kind,
+    required String reason,
+    required String requestedBy,
+    String? orderId,
+    int? lineIndex,
+    int qty = 1,
+    int amountSantim = 0,
+  }) {
+    var amount = amountSantim;
+    if (kind == AdjustmentKind.lineVoid) {
+      final o = ordersForTable(tableId).where((x) => x.id == orderId);
+      if (o.isEmpty || lineIndex == null) return null;
+      final line = o.first.lines[lineIndex];
+      final asked = adjustmentsFor(tableId)
+          .where(
+            (a) =>
+                a.orderId == orderId &&
+                a.lineIndex == lineIndex &&
+                a.status != AdjustmentStatus.rejected,
+          )
+          .fold(0, (s, a) => s + a.qty!);
+      if (qty < 1 || qty > line.qty - asked) return null;
+      amount = orderShareSantim(o.first, line.item.priceSantim * qty);
+    }
+    final pending = adjustmentsFor(tableId)
+        .where((a) => a.status == AdjustmentStatus.pending)
+        .fold(0, (s, a) => s + a.amountSantim);
+    if (amount < 1 || amount > dueFor(tableId) - paidFor(tableId) - pending) {
+      return null;
+    }
+    final a = BillAdjustment(
+      id: ++_adjustmentId,
+      tableId: tableId,
+      kind: kind,
+      amountSantim: amount,
+      reason: reason,
+      requestedBy: requestedBy,
+      orderId: kind == AdjustmentKind.lineVoid ? orderId : null,
+      lineIndex: kind == AdjustmentKind.lineVoid ? lineIndex : null,
+      qty: kind == AdjustmentKind.lineVoid ? qty : null,
+    );
+    _adjustments.add(a);
+    if (staffById(requestedBy)?.role == StaffRole.owner) {
+      decideAdjustment(a.id, approve: true, by: requestedBy);
+    } else {
+      _alert(AlertKind.approvalNeeded, tableId);
+      notifyListeners();
+    }
+    return a;
+  }
+
+  @override
+  bool decideAdjustment(int id, {required bool approve, required String by}) {
+    final a = _adjustments.firstWhere((x) => x.id == id);
+    if (a.status != AdjustmentStatus.pending || a.closed) return false;
+    // Approving is the owner's (or a delegated manager's in the real hub).
+    if (staffById(by)?.role != StaffRole.owner) return false;
+    if (approve && a.amountSantim > dueFor(a.tableId) - paidFor(a.tableId)) {
+      return false;
+    }
+    a
+      ..status = approve ? AdjustmentStatus.approved : AdjustmentStatus.rejected
+      ..decidedBy = by;
+    if (pendingAdjustments.every((x) => x.tableId != a.tableId)) {
+      _settle(
+        (x) => x.kind == AlertKind.approvalNeeded && x.tableId == a.tableId,
+      );
+    }
+    // A discount can settle a bill that was already part paid.
+    if (approve &&
+        paidFor(a.tableId) > 0 &&
+        dueFor(a.tableId) == paidFor(a.tableId)) {
+      _close(a.tableId);
+    }
+    notifyListeners();
+    return true;
+  }
 
   TaxSettings _tax = TaxSettings.initial;
 
@@ -396,16 +542,23 @@ class DemoRestaurantStore extends ChangeNotifier
   List<PaymentRecord> get payments => _payments;
 
   @override
-  PaymentRecord startPayment(String tableId, PayMethod method) {
+  PaymentRecord startPayment(
+    String tableId,
+    PayMethod method, {
+    int? amountSantim,
+  }) {
+    final open = dueFor(tableId) - paidFor(tableId);
+    final amount = (amountSantim ?? open).clamp(0, open);
     final p = _pay(
       method,
-      billFor(tableId).total,
+      amount,
       tableById(tableId).label,
       0,
       method == PayMethod.cash ? MatchState.matched : MatchState.waiting,
+      tableId: tableId,
     );
     _payments.insert(0, p);
-    if (method == PayMethod.cash) _close(tableId);
+    if (method == PayMethod.cash) _closeIfSettled(tableId);
     notifyListeners();
     return p;
   }
@@ -414,9 +567,21 @@ class DemoRestaurantStore extends ChangeNotifier
   void confirmPayment(String paymentId) {
     final p = _payments.firstWhere((x) => x.id == paymentId)
       ..state = MatchState.matched;
-    final t = _tables.firstWhere((x) => x.label == p.tableLabel);
-    _close(t.id);
+    final id =
+        p.tableId ?? _tables.firstWhere((x) => x.label == p.tableLabel).id;
+    _closeIfSettled(id);
     notifyListeners();
+  }
+
+  /// Closes the table once confirmed payments cover what it owes. Pending
+  /// adjustments wait for the owner first (as on the hub).
+  void _closeIfSettled(String tableId) {
+    if (paidFor(tableId) < dueFor(tableId)) return;
+    if (adjustmentsFor(tableId)
+        .any((a) => a.status == AdjustmentStatus.pending)) {
+      return;
+    }
+    _close(tableId);
   }
 
   void _close(String tableId) {
@@ -427,6 +592,12 @@ class DemoRestaurantStore extends ChangeNotifier
       o
         ..status = OrderStatus.paid
         ..paidAt = now;
+    }
+    for (final p in _payments) {
+      if (p.tableId == tableId) p.closed = true;
+    }
+    for (final a in _adjustments) {
+      if (a.tableId == tableId) a.closed = true;
     }
     // ...except its waiter, who hears that the bill is closed.
     final waiter = tableById(tableId).waiterId;

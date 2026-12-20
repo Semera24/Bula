@@ -643,11 +643,14 @@ class _AlertBanner extends StatelessWidget {
           AlertKind.billRequested => 'alertBill',
           AlertKind.paid => 'alertPaid',
           AlertKind.tipAdded => 'alertTip',
+          AlertKind.orderRejected => 'alertRejected',
+          AlertKind.approvalNeeded => 'alertApproval',
         })
         .replaceFirst('{t}', table)
         .replaceFirst('{a}', formatBirr(alert.amountSantim ?? 0));
     final target = switch (alert.kind) {
       AlertKind.tipAdded => '/tips',
+      AlertKind.approvalNeeded => '/owner',
       _ => switch (alert.role) {
         StaffRole.kitchen => '/kitchen',
         StaffRole.cashier => '/cashier',
@@ -661,8 +664,12 @@ class _AlertBanner extends StatelessWidget {
       AlertKind.billRequested => Icons.receipt_long_rounded,
       AlertKind.paid => Icons.task_alt_rounded,
       AlertKind.tipAdded => Icons.volunteer_activism_rounded,
+      AlertKind.orderRejected => Icons.do_not_disturb_on_rounded,
+      AlertKind.approvalNeeded => Icons.approval_rounded,
     };
-    final issue = alert.kind == AlertKind.kitchenIssue;
+    final issue =
+        alert.kind == AlertKind.kitchenIssue ||
+        alert.kind == AlertKind.orderRejected;
     return SafeArea(
       bottom: false,
       child: Padding(

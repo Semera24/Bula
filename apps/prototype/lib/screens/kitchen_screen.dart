@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/scope.dart';
+import '../app/strings.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
 import '../widgets/common.dart';
@@ -318,6 +319,19 @@ class _Ticket extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 12),
+            // Not ready yet: the kitchen may still refuse the whole ticket.
+            // Food already made comes off the bill at the cashier instead.
+            if (action != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  key: Key('refuse-${order.id}'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.white60),
+                  onPressed: () => _refuse(context, order),
+                  icon: const Icon(Icons.do_not_disturb_on_outlined, size: 18),
+                  label: Text(context.t('refuseOrder')),
+                ),
+              ),
             if (action != null)
               FilledButton.icon(
                 style: FilledButton.styleFrom(
@@ -378,4 +392,39 @@ Future<void> _reportIssue(BuildContext context, Order order, int line) async {
     ),
   );
   if (reason != null) repo.reportIssue(order.id, line, reason);
+}
+
+Future<void> _refuse(BuildContext context, Order order) async {
+  final repo = context.repo;
+  final reason = await showModalBottomSheet<String>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text(
+              '${c.t('refuseOrder')} · #${order.number}',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            subtitle: Text(c.t('refuseWhy')),
+          ),
+          for (final r in const [
+            'refuseOut',
+            'refuseClosed',
+            'refuseEquipment',
+            'refuseDuplicate',
+          ])
+            ListTile(
+              key: Key('refuse-reason-$r'),
+              leading: const Icon(Icons.do_not_disturb_on_rounded),
+              title: Text(c.t(r)),
+              // Stored in English: the reason is a record, not UI text.
+              onTap: () => Navigator.pop(c, tr(r, 'en')),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (reason != null) repo.rejectOrder(order.id, reason);
 }

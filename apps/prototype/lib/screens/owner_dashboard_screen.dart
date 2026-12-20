@@ -5,6 +5,7 @@ import '../app/theme.dart';
 import '../domain/models.dart';
 import '../domain/restaurant_repository.dart';
 import '../widgets/charts.dart';
+import '../widgets/bill_widgets.dart';
 import '../widgets/common.dart';
 import '../widgets/food_art.dart';
 
@@ -321,6 +322,20 @@ class _Alerts extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
+            // Bill adjustments waiting for the owner (four-eyes rule).
+            if (repo.pendingAdjustments.isNotEmpty) ...[
+              Text(
+                context.t('approvals'),
+                key: const Key('owner-approvals'),
+                style: const TextStyle(
+                  color: BulaColors.accentInk,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              for (final a in repo.pendingAdjustments)
+                ApprovalTile(adjustment: a),
+              const Divider(),
+            ],
             for (final p in review)
               ListTile(
                 contentPadding: EdgeInsets.zero,

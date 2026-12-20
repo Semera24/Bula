@@ -201,7 +201,7 @@ class _Stats extends StatelessWidget {
         ('todayCooked', '${cooked.length}', BulaColors.green),
         (
           'todayCooking',
-          '${orders.length - cooked.length}',
+          '${orders.where((o) => o.status == OrderStatus.newOrder || o.status == OrderStatus.preparing).length}',
           BulaColors.accentInk,
         ),
         (
@@ -285,6 +285,7 @@ class _Stats extends StatelessWidget {
   OrderStatus.ready => ('stReady', BulaColors.alert),
   OrderStatus.served => ('stServed', BulaColors.brand),
   OrderStatus.paid => ('stPaid', BulaColors.green),
+  OrderStatus.cancelled => ('stCancelled', BulaColors.muted),
 };
 
 String _clock(DateTime t) =>

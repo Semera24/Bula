@@ -5,7 +5,8 @@ enum StaffRole { waiter, cashier, kitchen, owner }
 
 enum TableStatus { free, seated, ordered, ready, billRequested }
 
-enum OrderStatus { newOrder, preparing, ready, served, paid }
+/// [cancelled]: the kitchen refused the ticket; it is not on the bill.
+enum OrderStatus { newOrder, preparing, ready, served, paid, cancelled }
 
 enum PayMethod { telebirr, cbeBirr, cbeTransfer, mpesa, cash }
 
@@ -165,6 +166,10 @@ class Order {
   DateTime? servedAt;
   DateTime? paidAt;
 
+  /// Kitchen refused the ticket ([OrderStatus.cancelled]): why and when.
+  String? cancelReason;
+  DateTime? cancelledAt;
+
   /// Tax/service rules in force when the order was taken (snapshot), so a
   /// later settings change never rewrites an existing bill.
   final TaxSettings tax;
@@ -275,7 +280,14 @@ class PaymentRecord {
     required this.tableLabel,
     required this.minutesAgo,
     required this.state,
+    this.tableId,
   });
+
+  /// The table whose open bill this pays (null for older demo history).
+  final String? tableId;
+
+  /// The bill it paid is closed.
+  bool closed = false;
   final String id;
   final PayMethod method;
   final int amountSantim;
@@ -386,6 +398,13 @@ enum AlertKind {
 
   /// Cashier recorded a tip for a waiter: that waiter hears it.
   tipAdded,
+
+  /// Kitchen refused a ticket: its waiter hears it.
+  orderRejected,
+
+  /// Someone asked to take food off a bill or give a discount: the owner
+  /// hears it, on any screen.
+  approvalNeeded,
 }
 
 /// A ring for the staff who must act next. In the real app the hub sends
@@ -423,7 +442,9 @@ class StaffAlert {
     AlertKind.foodReady ||
     AlertKind.kitchenIssue ||
     AlertKind.paid ||
-    AlertKind.tipAdded => StaffRole.waiter,
+    AlertKind.tipAdded ||
+    AlertKind.orderRejected => StaffRole.waiter,
+    AlertKind.approvalNeeded => StaffRole.owner,
     AlertKind.billRequested => StaffRole.cashier,
   };
 
@@ -434,6 +455,8 @@ class StaffAlert {
     if (me.role == StaffRole.owner) {
       // A tip is personal: only the waiter who got it hears it.
       if (kind == AlertKind.tipAdded) return false;
+      // Approvals are the owner's own work: heard on every screen.
+      if (role == StaffRole.owner) return true;
       return route ==
           switch (role) {
             StaffRole.kitchen => '/kitchen',
@@ -445,4 +468,48 @@ class StaffAlert {
     if (me.role != role) return false;
     return staffId == null || staffId == me.id;
   }
+}
+
+/// What a bill adjustment does: take order lines off, or a discount.
+enum AdjustmentKind { lineVoid, discount }
+
+enum AdjustmentStatus { pending, approved, rejected }
+
+/// Taking food off a bill or giving a discount. One person asks; the owner
+/// (or a manager the owner allows) approves. Only approved ones lower the
+/// bill. Same rules as the hub's `bill_adjustment` (domain schema v3).
+class BillAdjustment {
+  BillAdjustment({
+    required this.id,
+    required this.tableId,
+    required this.kind,
+    required this.amountSantim,
+    required this.reason,
+    required this.requestedBy,
+    this.orderId,
+    this.lineIndex,
+    this.qty,
+  });
+  final int id;
+  final String tableId;
+  final AdjustmentKind kind;
+  final int amountSantim;
+  final String reason;
+  final String requestedBy;
+  final String? orderId;
+  final int? lineIndex;
+  final int? qty;
+  AdjustmentStatus status = AdjustmentStatus.pending;
+  String? decidedBy;
+
+  /// The bill it belongs to is closed.
+  bool closed = false;
+}
+
+/// What [santim] of food on order [o] costs the guest, with the order's own
+/// service and VAT snapshot (the hub's `OrderMoney`).
+int orderShareSantim(Order o, int santim) {
+  final service = applyBp(santim, o.tax.serviceBp);
+  final base = santim + service;
+  return o.tax.pricesIncludeVat ? base : base + applyBp(base, o.tax.vatBp);
 }

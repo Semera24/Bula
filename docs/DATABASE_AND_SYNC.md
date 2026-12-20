@@ -82,7 +82,16 @@ Representation differences, handled by the writer:
 - Booleans are `0/1` in SQLite and `BOOLEAN` in PostgreSQL.
 - Times are ISO-8601 UTC text in SQLite (a CHECK requires the `Z`) and `TIMESTAMPTZ` in PostgreSQL.
 
-## Commands (hub)
+## Orders and bills (domain schema v3)
+
+Added 2026-12-20 (hub migration v4, cloud `0003_kitchen_bills.sql`, D-34). A column added to an older table is declared with `Col(since: 3)`: it must be nullable and have no foreign key, it is added with `ALTER TABLE … ADD COLUMN`, and it comes after the sync columns. A test migrates a database step by step from v1 and checks it equals a fresh v4 database.
+
+| Table | Added | Notable rules |
+|---|---|---|
+| `customer_order` | `started_by/at`, `ready_at`, `cancelled_by/at`, `cancel_reason`, `entered_late_at` | the kitchen may cancel (refuse) only a submitted order, with a reason; `entered_late_at` set when the order carries a paper time |
+| `payment` | `entered_late_at` | paper time at most 48 h back |
+| `bill_adjustment` (new) | visit, kind (`line_void`, `discount`), order, line, qty, `amount_santim`, reason, status (`pending`, `approved`, `rejected`), requested by/at, decided by/at | amount > 0; a line void names its order, line and qty, a discount names none; pending ⇔ not decided; never below what is paid or pending; four eyes |
+
 
 | Command | Event | Permission (RBAC doc) |
 |---|---|---|
@@ -93,8 +102,11 @@ Representation differences, handled by the writer:
 | `order.mark_ready`, `order.report_issue` | `order.line_ready`, `order.line_issue` | kitchenPrep |
 | `order.serve` | `order.served` | confirmServed (waiter: own orders only) |
 | `payment.record` / `payment.void` | `payment.recorded` / `payment.voided` | takePayment / approveRefundVoid |
+| `order.start` / `order.reject` | `order.started` / `order.rejected` | kitchenPrep |
+| `adjustment.request` | `adjustment.requested` | viewEditSession (waiter: own) |
+| `adjustment.decide` | `adjustment.decided` | approveRefundVoid, not on your own request |
 
-A visit closes only when every order is served and the recorded payments equal the total due. Tips are kept apart from the amount.
+A visit closes only when every order is served or cancelled, no adjustment is pending, and the recorded payments equal the total due (orders minus approved adjustments). Tips are kept apart from the amount.
 
 The kitchen stream gets orders with every `*_santim` field removed, at any depth (line prices too).
 
@@ -145,6 +157,7 @@ Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the othe
 
   It found one real bug: JSONB reorders keys, so a resent event looked like a conflict. Events are now compared as canonical JSON.
 - Staff and RBAC (2026-12-20): enrol, grant roles, deactivate, inactive staff refused; staff, role, device and RBAC rows checked in SQLite; the reference tables match the Dart matrix; sync and PostgreSQL parity cover the new tables.
+- Phase 2 (2026-12-20): `test/phase2_test.dart`, 11 tests on both stores: kitchen times, refuse, line void with approval, four eyes with a delegated manager, never below paid, split bill, prepaid then added order, late entry, receipt, restart. hub_core 129 pass on the journal, 127 + 2 skipped on SQLite.
 - `scripts/check.ps1`: all passed 2026-12-20 (hub_core 106 on the journal, 104 + 2 skipped on SQLite, both including the PostgreSQL tests; prototype 27; staff 1).
 
 ## Local PostgreSQL (development laptop)

@@ -84,6 +84,19 @@ Sort by newest, oldest, table, amount (not for the kitchen) or status. The
 waiter's tables screen also has a sort button: table number, status (most
 urgent first) or waiting longest.
 
+## Orders and bills (Phase 2, D-34)
+
+- Kitchen: **Refuse order** on new and preparing tickets, with a reason. The
+  order leaves the bill and its waiter hears "refused".
+- Cashier bill: a remove button on each line (choose how many and why), a
+  **Discount** button (5 %, 10 %, round down), **Receipt**, and
+  **All / Half / Amount** before **Take payment**. After a part payment the
+  bill shows paid so far and the balance, and stays open.
+- Removals and discounts asked by the cashier wait for the owner ("Waiting
+  for approval"). The owner hears "Approval needed" and approves or declines
+  on the dashboard. The owner's own removal or discount applies at once.
+- The receipt is internal and always says it is not a fiscal receipt.
+
 ## Sign in and sign up
 
 - Staff sign in on a shared device by picking their name and entering their
@@ -168,6 +181,9 @@ plus the POS → kitchen flow).
 - **Amharic text is a first draft** by the developer. It needs review by a
   native speaker before any customer sees it.
 - No data persists. Restarting the app resets the demo.
+- Phase 2 gaps: no screen yet for entering paper orders after an outage
+  (the engine supports it), for a waiter asking for a removal, or for giving
+  a manager approval rights.
 - The web build uses the browser's own fonts. Material chips measured their
   labels too narrow there, so the prototype uses its own `BulaChip`. A
   production web build should bundle its fonts (Latin and Ethiopic), so it

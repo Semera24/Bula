@@ -12,8 +12,11 @@ String alertAsset(AlertKind k) => switch (k) {
   AlertKind.newOrder => 'assets/sounds/kitchen.wav',
   AlertKind.foodReady ||
   AlertKind.kitchenIssue ||
+  AlertKind.orderRejected ||
   AlertKind.tipAdded => 'assets/sounds/waiter.wav',
-  AlertKind.billRequested || AlertKind.paid => 'assets/sounds/cashier.wav',
+  AlertKind.billRequested ||
+  AlertKind.paid ||
+  AlertKind.approvalNeeded => 'assets/sounds/cashier.wav',
 };
 
 /// What the phone says after the tone, in the staff member's language, with
@@ -37,6 +40,8 @@ String spokenText(StaffAlert a, String tableLabel, String lang) {
     AlertKind.billRequested => 'sayBill',
     AlertKind.paid => 'sayPaid',
     AlertKind.tipAdded => 'sayTip',
+    AlertKind.orderRejected => 'sayRejected',
+    AlertKind.approvalNeeded => 'sayApproval',
   };
   final text = tr(key, lang)
       .replaceFirst('{t}', spokenTable(tableLabel, lang))
