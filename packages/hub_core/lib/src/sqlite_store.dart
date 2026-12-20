@@ -22,6 +22,8 @@ final List<Migration> hubMigrations = [
   hubDomainMigration(1),
   // v3: staff, roles, delegations, devices; RBAC reference tables.
   hubDomainMigration(2),
+  // v4: kitchen timings, late paper entry, bill adjustments.
+  hubDomainMigration(3),
 ];
 
 const Migration _v1 = [

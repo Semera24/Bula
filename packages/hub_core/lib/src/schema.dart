@@ -36,10 +36,16 @@ class Col {
     this.oneOf,
     this.min,
     this.refTable,
+    this.since = 1,
   });
 
   final String name;
   final ColType type;
+
+  /// Domain schema version that added this column. A column newer than its
+  /// table is added with ALTER TABLE ... ADD COLUMN, so it must be nullable
+  /// and may not refer to another table.
+  final int since;
   final bool nullable;
 
   /// Allowed text values (CHECK ... IN).
@@ -83,7 +89,28 @@ class TableSpec {
   /// Extra table CHECK expressions valid in both dialects.
   final List<String> checks;
 
-  List<Col> get allCols => [...commonCols, ...cols, ...syncCols];
+  /// Every column in stored order, as of [domainSchemaVersion].
+  List<Col> get allCols => allColsAt(domainSchemaVersion);
+
+  /// Columns as of domain [version], in stored order: scope, the table's
+  /// first columns, sync columns, then columns added later (ALTER TABLE
+  /// appends them, so a migrated and a fresh database have the same order).
+  List<Col> allColsAt(int version) => [
+    ...commonCols,
+    for (final c in cols)
+      if (c.since <= since) c,
+    ...syncCols,
+    for (var v = since + 1; v <= version; v++)
+      for (final c in cols)
+        if (c.since == v) c,
+  ];
+
+  /// Columns this table gains in domain [version] (none at creation).
+  List<Col> addedIn(int version) => [
+    if (version > since)
+      for (final c in cols)
+        if (c.since == version) c,
+  ];
 }
 
 /// On every business row: tenant and branch scope plus the entity id.
@@ -103,6 +130,10 @@ const syncCols = [
 ];
 
 const orderStatuses = ['submitted', 'ready', 'served', 'cancelled'];
+
+/// Bill adjustments (v3): take order lines off the bill, or a discount.
+const adjustmentKinds = ['line_void', 'discount'];
+const adjustmentStatuses = ['pending', 'approved', 'rejected'];
 const issueReasons = ['outOfStock', 'wrongItem', 'returned', 'other'];
 const paymentMethods = ['cash', 'telebirr', 'cbe_birr', 'bank_transfer'];
 const staffRoleNames = [
@@ -201,6 +232,15 @@ final List<TableSpec> domainTables = [
       Col('total_santim', ColType.santim),
       Col('served_by', ColType.id, nullable: true),
       Col('served_at', ColType.ts, nullable: true),
+      // v3: kitchen timings and refusal; paper orders typed in later.
+      Col('started_by', ColType.id, nullable: true, since: 3),
+      Col('started_at', ColType.ts, nullable: true, since: 3),
+      Col('ready_at', ColType.ts, nullable: true, since: 3),
+      Col('cancelled_by', ColType.id, nullable: true, since: 3),
+      Col('cancelled_at', ColType.ts, nullable: true, since: 3),
+      Col('cancel_reason', ColType.text, nullable: true, since: 3),
+      // When a paper order was entered (placed_at is the paper time).
+      Col('entered_late_at', ColType.ts, nullable: true, since: 3),
     ],
     indexes: [
       Index('customer_order_visit', ['tenant_id', 'visit_id']),
@@ -250,6 +290,8 @@ final List<TableSpec> domainTables = [
       Col('voided_by', ColType.id, nullable: true),
       Col('voided_at', ColType.ts, nullable: true),
       Col('void_reason', ColType.text, nullable: true),
+      // v3: when a paper payment was entered (received_at is paper time).
+      Col('entered_late_at', ColType.ts, nullable: true, since: 3),
     ],
     indexes: [
       Index('payment_visit', ['tenant_id', 'visit_id']),
@@ -310,11 +352,42 @@ final List<TableSpec> domainTables = [
     Col('role', ColType.text, oneOf: deviceRoleNames),
     Col('revoked', ColType.bool),
   ], since: 2),
+  // ---- v3: bill adjustments. Taking food off a bill or giving a discount
+  // is asked for by one person and approved by another (or the owner).
+  // Approved adjustments lower what the visit owes; the orders themselves
+  // keep their prices as ordered.
+  TableSpec(
+    'bill_adjustment',
+    [
+      Col('visit_id', ColType.id, refTable: 'visit'),
+      Col('kind', ColType.text, oneOf: adjustmentKinds),
+      Col('order_id', ColType.id, nullable: true, refTable: 'customer_order'),
+      Col('line_no', ColType.int, nullable: true, min: 1),
+      Col('qty', ColType.int, nullable: true, min: 1),
+      Col('amount_santim', ColType.santim),
+      Col('reason', ColType.text),
+      Col('status', ColType.text, oneOf: adjustmentStatuses),
+      Col('requested_by', ColType.id),
+      Col('requested_at', ColType.ts),
+      Col('decided_by', ColType.id, nullable: true),
+      Col('decided_at', ColType.ts, nullable: true),
+    ],
+    indexes: [
+      Index('bill_adjustment_visit', ['tenant_id', 'visit_id']),
+    ],
+    checks: [
+      'amount_santim > 0',
+      "(kind = 'line_void') = (order_id IS NOT NULL AND line_no IS NOT NULL "
+          'AND qty IS NOT NULL)',
+      "(status = 'pending') = (decided_at IS NULL)",
+    ],
+    since: 3,
+  ),
 ];
 
 /// Version of [domainTables]. The hub stores it as part of
 /// `PRAGMA user_version`; the cloud in `schema_version`.
-const domainSchemaVersion = 2;
+const domainSchemaVersion = 3;
 
 TableSpec tableSpec(String name) =>
     domainTables.firstWhere((t) => t.name == name);
@@ -353,12 +426,14 @@ String _colDdl(Col c, Dialect d) {
   return b.toString();
 }
 
-/// CREATE TABLE and CREATE INDEX statements for [t].
-List<String> tableDdl(TableSpec t, Dialect d) {
+/// CREATE TABLE and CREATE INDEX statements for [t], with its columns as of
+/// domain [version] (default: the latest).
+List<String> tableDdl(TableSpec t, Dialect d, {int? version}) {
+  final cols = t.allColsAt(version ?? domainSchemaVersion);
   final parts = [
-    for (final c in t.allCols) _colDdl(c, d),
+    for (final c in cols) _colDdl(c, d),
     'PRIMARY KEY (tenant_id, id)',
-    for (final c in t.allCols)
+    for (final c in cols)
       if (c.refTable != null)
         'FOREIGN KEY (tenant_id, ${c.name}) '
             'REFERENCES ${c.refTable} (tenant_id, id)',
@@ -381,7 +456,24 @@ List<String> tableDdl(TableSpec t, Dialect d) {
 /// or only the tables added in [version].
 List<String> domainDdl(Dialect d, {int? version}) => [
   for (final t in domainTables)
-    if (version == null || t.since == version) ...tableDdl(t, d),
+    if (version == null)
+      ...tableDdl(t, d)
+    else if (t.since == version)
+      ...tableDdl(t, d, version: version)
+    else if (t.since < version)
+      ...addColumnDdl(t, d, version),
+];
+
+/// ALTER TABLE statements for the columns [t] gains in [version].
+List<String> addColumnDdl(TableSpec t, Dialect d, int version) => [
+  for (final c in t.addedIn(version))
+    if (!c.nullable || c.refTable != null)
+      throw StateError(
+        '${t.name}.${c.name}: added columns must be nullable '
+        'without a table reference',
+      )
+    else
+      'ALTER TABLE ${t.name} ADD COLUMN ${_colDdl(c, d)}',
 ];
 
 /// The full cloud (PostgreSQL) schema: tenants, branches, the event log
@@ -439,7 +531,7 @@ String postgresSchema() {
   }
   b.writeln();
   for (final t in domainTables.where((t) => t.since == 1)) {
-    for (final s in tableDdl(t, Dialect.postgres)) {
+    for (final s in tableDdl(t, Dialect.postgres, version: 1)) {
       b.writeln('$s;');
     }
     b.writeln(
@@ -512,7 +604,7 @@ String postgresSchemaV2() {
     ..writeln();
   final added = domainTables.where((t) => t.since == 2).toList();
   for (final t in added) {
-    for (final s in tableDdl(t, Dialect.postgres)) {
+    for (final s in tableDdl(t, Dialect.postgres, version: 2)) {
       b.writeln('$s;');
     }
     b
@@ -580,7 +672,53 @@ Map<String, String> generatedSchemaFiles() => {
   '../../db/sqlite/hub_v3_staff_rbac.sql': sqliteDomainSchema(2),
   '../../db/postgres/0001_bula_cloud.sql': postgresSchema(),
   '../../db/postgres/0002_staff_rbac.sql': postgresSchemaV2(),
+  '../../db/sqlite/hub_v4_kitchen_bills.sql': sqliteDomainSchema(3),
+  '../../db/postgres/0003_kitchen_bills.sql': postgresSchemaV3(),
 };
+
+/// Cloud migration 0003: kitchen timings, late paper entry, bill
+/// adjustments.
+String postgresSchemaV3() {
+  final b = StringBuffer()
+    ..writeln('-- GENERATED by packages/hub_core/tool/gen_schema.dart')
+    ..writeln('-- from lib/src/schema.dart. Do not edit by hand.')
+    ..writeln('-- Bula cloud schema: domain schema v2 -> v3.')
+    ..writeln()
+    ..writeln('BEGIN;')
+    ..writeln();
+  for (final t in domainTables) {
+    if (t.since == 3) {
+      for (final s in tableDdl(t, Dialect.postgres, version: 3)) {
+        b.writeln('$s;');
+      }
+      b
+        ..writeln(
+          'ALTER TABLE ${t.name} ADD FOREIGN KEY (tenant_id, branch_id) '
+          'REFERENCES branch (tenant_id, id);',
+        )
+        ..writeln('ALTER TABLE ${t.name} ENABLE ROW LEVEL SECURITY;')
+        ..writeln('ALTER TABLE ${t.name} FORCE ROW LEVEL SECURITY;')
+        ..writeln(
+          'CREATE POLICY ${t.name}_tenant ON ${t.name} '
+          "USING (tenant_id = current_setting('bula.tenant_id', true)) "
+          "WITH CHECK (tenant_id = current_setting('bula.tenant_id', true));",
+        )
+        ..writeln();
+    } else {
+      for (final s in addColumnDdl(t, Dialect.postgres, 3)) {
+        b.writeln('$s;');
+      }
+    }
+  }
+  b
+    ..writeln()
+    ..writeln(
+      'UPDATE schema_version SET domain_version = 3, applied_at = now();',
+    )
+    ..writeln()
+    ..writeln('COMMIT;');
+  return b.toString();
+}
 
 /// SQL for the cloud-only sync tables (branch_hub, sync_event, sync_entity)
 /// in [d]. The business tables come from [domainDdl].

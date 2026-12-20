@@ -14,6 +14,7 @@ const testDb = 'bula_test';
 const schemaFiles = [
   '../../db/postgres/0001_bula_cloud.sql',
   '../../db/postgres/0002_staff_rbac.sql',
+  '../../db/postgres/0003_kitchen_bills.sql',
 ];
 
 /// Every tenant table, for TRUNCATE between tests.

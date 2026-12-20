@@ -14,6 +14,7 @@ const _replacing = {
   'visit.opened',
   'order.placed',
   'payment.recorded',
+  'adjustment.requested',
   'staff.enrolled',
   'device.paired',
 };
@@ -22,6 +23,9 @@ const _replacing = {
 const _merging = {
   'visit.closed',
   'order.served',
+  'order.started',
+  'order.rejected',
+  'adjustment.decided',
   'payment.voided',
   'staff.updated',
 };
@@ -75,13 +79,17 @@ Map<String, Object?> projectDomain(
       lines.add({
         ...line,
         for (final e in data.entries)
-          if (e.key != 'line_no' && e.key != 'status') e.key: e.value,
+          if (e.key != 'line_no' && e.key != 'status' && e.key != 'order')
+            e.key: e.value,
       });
     }
     if (!found) throw StateError('$type: no line $lineNo');
+    // `order` (v3) carries order-level fields such as ready_at.
+    final order = data['order'];
     return {
       ...previous,
       if (data.containsKey('status')) 'status': data['status'],
+      if (order is Map<String, Object?>) ..._deepCopy(order),
       'lines': lines,
     };
   }
@@ -106,6 +114,7 @@ typedef DomainRow = ({String table, String id, Map<String, Object?> cols});
 String domainTableFor(String type) => switch (type.split('.').first) {
   'order' => 'customer_order',
   'staff' => 'staff_member',
+  'adjustment' => 'bill_adjustment',
   final p => p,
 };
 

@@ -33,6 +33,13 @@ const Map<String, Perm> domainCommandPerms = {
   'order.mark_ready': Perm.kitchenPrep,
   'order.report_issue': Perm.kitchenPrep,
   'order.serve': Perm.confirmServed,
+  // v3: the kitchen starts or refuses a ticket.
+  'order.start': Perm.kitchenPrep,
+  'order.reject': Perm.kitchenPrep,
+  // v3: anyone working the table may ask to take food off the bill or give
+  // a discount; a manager (delegated) or the owner decides.
+  'adjustment.request': Perm.viewEditSession,
+  'adjustment.decide': Perm.approveRefundVoid,
   'payment.record': Perm.takePayment,
   'payment.void': Perm.approveRefundVoid,
   // Roles and delegations change with `staff.set_roles` (hub.dart), which
@@ -48,7 +55,7 @@ String? domainResourceOwner(
   String senderActorId,
   Map<String, Object?>? entity,
 ) => switch (type) {
-  'visit.open' || 'order.place' => senderActorId,
+  'visit.open' || 'order.place' || 'adjustment.request' => senderActorId,
   'order.serve' => entity?['placed_by'] as String?,
   _ => null,
 };
@@ -58,6 +65,9 @@ const maxPriceSantim = 10000000; // 100,000 birr per item
 const maxPaymentSantim = 100000000; // 1,000,000 birr per payment
 const maxQty = 99;
 const maxLines = 100;
+
+/// How far back a paper order or payment may be typed in (outage).
+const lateEntryWindow = Duration(hours: 48);
 
 CommandResult _invalid(String m) =>
     CommandResult(status: CommandStatus.invalid, message: m);
@@ -81,6 +91,22 @@ String? _utc(Object? v) {
   if (v is! String || !v.endsWith('Z')) return null;
   final d = DateTime.tryParse(v);
   return d?.toUtc().toIso8601String();
+}
+
+/// Paper time for a late entry: `occurred_at` in [p], not after [now] and
+/// at most [lateEntryWindow] before it. (null, null) when not given.
+(String?, CommandResult?) _lateEntry(Map<String, Object?> p, String now) {
+  final raw = p['occurred_at'];
+  if (raw == null) return (null, null);
+  final at = _utc(raw);
+  if (at == null) return (null, _invalid('occurred_at: UTC ISO-8601'));
+  final t = DateTime.parse(at);
+  final n = DateTime.parse(now);
+  if (t.isAfter(n)) return (null, _invalid('occurred_at is in the future'));
+  if (n.difference(t) > lateEntryWindow) {
+    return (null, _invalid('occurred_at older than $lateEntryWindow'));
+  }
+  return (at, null);
 }
 
 /// Decides [cmd] against [current] (the entity's state, null when new).
@@ -233,8 +259,16 @@ Decision decideDomain(
         return _err(_conflict('visit is not open'));
       }
       final orders = _ordersOf(view, cmd.entityId);
-      if (orders.any((o) => o['status'] != 'served')) {
+      if (orders.any(
+        (o) => o['status'] != 'served' && o['status'] != 'cancelled',
+      )) {
         return _err(_conflict('orders not served yet'));
+      }
+      if (_adjustmentsOf(
+        view,
+        cmd.entityId,
+      ).any((a) => a['status'] == 'pending')) {
+        return _err(_conflict('an adjustment is waiting for approval'));
       }
       final (due, paid) = visitBalance(view, cmd.entityId);
       if (due != paid) {
@@ -259,7 +293,11 @@ Decision decideDomain(
       if (rawLines is! List || rawLines.isEmpty || rawLines.length > maxLines) {
         return _err(_invalid('1..$maxLines lines required'));
       }
-      final taxId = currentTaxSetting(view, now);
+      final (late, lateErr) = _lateEntry(p, now);
+      if (lateErr != null) return _err(lateErr);
+      // A paper order is priced with the settings in force on paper time.
+      final placedAt = late ?? now;
+      final taxId = currentTaxSetting(view, placedAt);
       if (taxId == null) return _err(_conflict('no tax settings in force'));
       final tax = view.stateOf(taxId)!;
       final lines = <Map<String, Object?>>[];
@@ -307,7 +345,8 @@ Decision decideDomain(
           'number': view.idsOf('customer_order').length + 1,
           'status': 'submitted',
           'placed_by': actor,
-          'placed_at': now,
+          'placed_at': placedAt,
+          'entered_late_at': late == null ? null : now,
           'tax_setting_id': taxId,
           'service_bp': tax['service_bp'],
           'vat_bp': tax['vat_bp'],
@@ -343,12 +382,188 @@ Decision decideDomain(
                 (l['line_no'] == line['line_no'] ? ready : l['ready_qty']) ==
                 l['qty'],
           );
+      // Order-level fields: the first portion marks the ticket started
+      // (if nobody pressed Start), the last one marks it ready.
+      final started = current['started_at'] != null;
       return (
         'order.line_ready',
         {
           'line_no': line['line_no'],
           'ready_qty': ready,
           if (allReady) 'status': 'ready',
+          if (!started || allReady)
+            'order': {
+              if (!started) 'started_by': actor,
+              if (!started) 'started_at': now,
+              if (allReady) 'ready_at': now,
+            },
+        },
+        null,
+      );
+
+    case 'order.start':
+      if (current == null || !_isA(view, 'customer_order', cmd.entityId)) {
+        return _err(_invalid('no such order'));
+      }
+      if (current['status'] != 'submitted') {
+        return _err(_conflict('order is ${current['status']}'));
+      }
+      if (current['started_at'] != null) {
+        return _err(_conflict('order already started'));
+      }
+      return ('order.started', {'started_by': actor, 'started_at': now}, null);
+
+    case 'order.reject':
+      if (current == null || !_isA(view, 'customer_order', cmd.entityId)) {
+        return _err(_invalid('no such order'));
+      }
+      // Food already made is taken off the bill with an adjustment instead.
+      if (current['status'] != 'submitted') {
+        return _err(_conflict('order is ${current['status']}'));
+      }
+      final reason = _text(p['reason'], max: 200);
+      if (reason == null) return _err(_invalid('reason required'));
+      final visitId = current['visit_id']! as String;
+      final (due, paid) = visitBalance(view, visitId);
+      final after = due - _orderDue(view, cmd.entityId, current);
+      if (after < paid) {
+        return _err(
+          _conflict(
+            'already paid more than the rest; void a '
+            'payment first',
+          ),
+        );
+      }
+      return (
+        'order.rejected',
+        {
+          'status': 'cancelled',
+          'cancelled_by': actor,
+          'cancelled_at': now,
+          'cancel_reason': reason,
+        },
+        null,
+      );
+
+    case 'adjustment.request':
+      if (current != null) return _err(_invalid('adjustment exists'));
+      final visitId = p['visit_id'];
+      if (visitId is! String || !_isA(view, 'visit', visitId)) {
+        return _err(_invalid('unknown visit'));
+      }
+      if (view.stateOf(visitId)!['status'] != 'open') {
+        return _err(_conflict('visit is not open'));
+      }
+      final reason = _text(p['reason'], max: 200);
+      if (reason == null) return _err(_invalid('reason required'));
+      final kind = p['kind'];
+      String? orderId;
+      int? lineNo;
+      int? qty;
+      int amount;
+      if (kind == 'line_void') {
+        final oid = p['order_id'];
+        final order = oid is String ? view.stateOf(oid) : null;
+        if (oid is! String ||
+            order == null ||
+            !_isA(view, 'customer_order', oid) ||
+            order['visit_id'] != visitId) {
+          return _err(_invalid('order not on this visit'));
+        }
+        if (order['status'] == 'cancelled') {
+          return _err(_conflict('order is cancelled'));
+        }
+        final line = _orderLine(view, oid, order, p['line_no']);
+        if (line == null) return _err(_invalid('no such order line'));
+        final left = (line['qty']! as int) - _voidedQty(view, oid, line);
+        final q = _int(p['qty'], 1, left < 1 ? 1 : left);
+        if (left < 1 || q == null) {
+          return _err(_invalid('qty 1..$left'));
+        }
+        orderId = oid;
+        lineNo = line['line_no']! as int;
+        qty = q;
+        // The line's share of the order total, with the order's own rates.
+        amount = OrderMoney.compute(
+          subtotal: (line['unit_price_santim']! as int) * q,
+          serviceBp: order['service_bp']! as int,
+          vatBp: order['vat_bp']! as int,
+          pricesIncludeVat: order['prices_include_vat']! as bool,
+        ).total;
+      } else if (kind == 'discount') {
+        final a = _int(p['amount_santim'], 1, maxPaymentSantim);
+        if (a == null) return _err(_invalid('amount_santim 1..'));
+        amount = a;
+      } else {
+        return _err(_invalid('kind must be one of $adjustmentKinds'));
+      }
+      final (due, paid) = visitBalance(view, visitId);
+      final pending = _adjustmentsOf(view, visitId)
+          .where((a) => a['status'] == 'pending')
+          .fold(0, (s, a) => s + (a['amount_santim']! as int));
+      if (amount > due - paid - pending) {
+        return _err(
+          _conflict(
+            'more than the open balance '
+            '${due - paid - pending}',
+          ),
+        );
+      }
+      return (
+        'adjustment.requested',
+        {
+          'visit_id': visitId,
+          'kind': kind,
+          'order_id': orderId,
+          'line_no': lineNo,
+          'qty': qty,
+          'amount_santim': amount,
+          'reason': reason,
+          'status': 'pending',
+          'requested_by': actor,
+          'requested_at': now,
+          'decided_by': null,
+          'decided_at': null,
+        },
+        null,
+      );
+
+    case 'adjustment.decide':
+      if (current == null || !_isA(view, 'bill_adjustment', cmd.entityId)) {
+        return _err(_invalid('no such adjustment'));
+      }
+      if (current['status'] != 'pending') {
+        return _err(_conflict('adjustment already ${current['status']}'));
+      }
+      final approve = p['approve'];
+      if (approve is! bool) return _err(_invalid('approve: true or false'));
+      final visitId = current['visit_id']! as String;
+      if (view.stateOf(visitId)!['status'] != 'open') {
+        return _err(_conflict('visit is not open'));
+      }
+      // Four eyes: someone else approves, except the owner.
+      final roles = view.stateOf(actor)?['roles'] as List<Object?>? ?? const [];
+      if (approve &&
+          current['requested_by'] == actor &&
+          !roles.contains('owner')) {
+        return _err(_conflict('someone else must approve your own request'));
+      }
+      if (approve) {
+        final oid = current['order_id'] as String?;
+        if (oid != null && view.stateOf(oid)!['status'] == 'cancelled') {
+          return _err(_conflict('order is cancelled'));
+        }
+        final (due, paid) = visitBalance(view, visitId);
+        if ((current['amount_santim']! as int) > due - paid) {
+          return _err(_conflict('more than the open balance ${due - paid}'));
+        }
+      }
+      return (
+        'adjustment.decided',
+        {
+          'status': approve ? 'approved' : 'rejected',
+          'decided_by': actor,
+          'decided_at': now,
         },
         null,
       );
@@ -423,6 +638,8 @@ Decision decideDomain(
       if (amount > due - paid) {
         return _err(_conflict('more than the open balance ${due - paid}'));
       }
+      final (late, lateErr) = _lateEntry(p, now);
+      if (lateErr != null) return _err(lateErr);
       return (
         'payment.recorded',
         {
@@ -433,7 +650,8 @@ Decision decideDomain(
           'reference': ref,
           'status': 'recorded',
           'received_by': actor,
-          'received_at': now,
+          'received_at': late ?? now,
+          'entered_late_at': late == null ? null : now,
           'voided_by': null,
           'voided_at': null,
           'void_reason': null,
@@ -541,13 +759,57 @@ String? _reference(Object? v) {
   return _refPattern.hasMatch(t) ? t : null;
 }
 
+List<Map<String, Object?>> _adjustmentsOf(DomainView v, String visitId) => [
+  for (final id in v.idsOf('bill_adjustment'))
+    if (v.stateOf(id)!['visit_id'] == visitId) v.stateOf(id)!,
+];
+
+/// Portions of [line] already asked for or taken off the bill.
+int _voidedQty(DomainView v, String orderId, Map<String, Object?> line) {
+  var n = 0;
+  for (final id in v.idsOf('bill_adjustment')) {
+    final a = v.stateOf(id)!;
+    if (a['order_id'] == orderId &&
+        a['line_no'] == line['line_no'] &&
+        a['status'] != 'rejected') {
+      n += a['qty']! as int;
+    }
+  }
+  return n;
+}
+
+/// What [order] adds to its visit's bill: its total less approved
+/// adjustments on its lines.
+int _orderDue(DomainView v, String orderId, Map<String, Object?> order) {
+  var due = order['total_santim']! as int;
+  for (final id in v.idsOf('bill_adjustment')) {
+    final a = v.stateOf(id)!;
+    if (a['order_id'] == orderId && a['status'] == 'approved') {
+      due -= a['amount_santim']! as int;
+    }
+  }
+  return due;
+}
+
 /// (amount due, amount paid) for a visit in santim. Due is the total of its
-/// orders that are not cancelled; paid is its recorded (not voided)
-/// payments, tips excluded.
+/// orders that are not cancelled, less approved adjustments (discounts, and
+/// lines taken off orders that are not cancelled); paid is its recorded
+/// (not voided) payments, tips excluded.
 (int, int) visitBalance(DomainView v, String visitId) {
   var due = 0;
+  final cancelled = <Object?>{};
   for (final o in _ordersOf(v, visitId)) {
-    if (o['status'] != 'cancelled') due += o['total_santim']! as int;
+    if (o['status'] != 'cancelled') {
+      due += o['total_santim']! as int;
+    }
+  }
+  for (final id in v.idsOf('customer_order')) {
+    if (v.stateOf(id)!['status'] == 'cancelled') cancelled.add(id);
+  }
+  for (final a in _adjustmentsOf(v, visitId)) {
+    if (a['status'] == 'approved' && !cancelled.contains(a['order_id'])) {
+      due -= a['amount_santim']! as int;
+    }
   }
   var paid = 0;
   for (final id in v.idsOf('payment')) {

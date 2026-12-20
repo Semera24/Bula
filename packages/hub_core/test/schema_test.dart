@@ -20,9 +20,10 @@ void main() {
     },
   );
 
-  test('hub migrations v2 and v3 are exactly the generated SQLite files', () {
+  test('hub migrations v2..v4 are exactly the generated SQLite files', () {
     expect(hubMigrations[1], hubDomainMigration(1));
     expect(hubMigrations[2], hubDomainMigration(2));
+    expect(hubMigrations[3], hubDomainMigration(3));
     expect(hubMigrations, hasLength(1 + domainSchemaVersion));
   });
 
@@ -55,7 +56,7 @@ void main() {
     for (final s in domainDdl(Dialect.sqlite)) {
       db.execute(s);
     }
-    final pg = postgresSchema() + postgresSchemaV2();
+    final pg = postgresSchema() + postgresSchemaV2() + postgresSchemaV3();
     for (final t in domainTables) {
       final hubCols = [
         for (final r in db.select('PRAGMA table_info(${t.name})')) r['name'],
@@ -70,6 +71,11 @@ void main() {
         for (final line in body.split(',\n'))
           if (!line.trim().startsWith(RegExp('PRIMARY|FOREIGN|CHECK')))
             line.trim().split(' ').first,
+        // Columns added later, in migration order.
+        for (final m in RegExp(
+          'ALTER TABLE ${t.name} ADD COLUMN (\\w+)',
+        ).allMatches(pg))
+          m.group(1),
       ];
       expect(pgCols, hubCols, reason: t.name);
       expect(pg, contains('ALTER TABLE ${t.name} ENABLE ROW LEVEL SECURITY'));
@@ -111,5 +117,22 @@ void main() {
       expect(tableSpec(domainTableFor(type)).name, domainTableFor(type));
     }
     expect(isDomainEvent('order.submitted'), isFalse, reason: 'spike event');
+  });
+
+  test('a hub migrated step by step has the same columns as a fresh one', () {
+    final migrated = sqlite3.open(':memory:');
+    for (var v = 1; v <= domainSchemaVersion; v++) {
+      hubDomainMigration(v).forEach(migrated.execute);
+    }
+    final fresh = sqlite3.open(':memory:');
+    domainDdl(Dialect.sqlite).forEach(fresh.execute);
+    for (final t in domainTables) {
+      List<Object?> cols(Database db) => [
+        for (final r in db.select('PRAGMA table_info(${t.name})')) r['name'],
+      ];
+      expect(cols(migrated), cols(fresh), reason: t.name);
+    }
+    migrated.close();
+    fresh.close();
   });
 }

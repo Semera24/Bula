@@ -195,8 +195,10 @@ void ok(CommandResult r) {
   }
 }
 
-/// A full visit: open, order (2 × buna, 1 × shai), kitchen ready, served,
-/// paid by telebirr with a tip, closed. Total 127.33 birr.
+/// A full visit: open, order (2 × buna, 1 × shai), kitchen starts and
+/// readies it, served; a second order the kitchen refuses (out of stock);
+/// a discount asked for and turned down by the owner; paid by telebirr
+/// with a tip, closed. Total 127.33 birr.
 void runCafeFlow(Cafe cafe) {
   ok(cafe.send('visit.open', 'v1', {'table_id': 'table-1'}, actor: 'w1'));
   ok(
@@ -208,6 +210,33 @@ void runCafeFlow(Cafe cafe) {
       ],
     }, actor: 'w1'),
   );
+  ok(cafe.send('order.start', 'o1', {}, actor: 'chef', device: 'kit'));
+  ok(
+    cafe.send('order.place', 'o2', {
+      'visit_id': 'v1',
+      'lines': [
+        {'item_id': 'item-shai', 'qty': 1},
+      ],
+    }, actor: 'w1'),
+  );
+  ok(
+    cafe.send(
+      'order.reject',
+      'o2',
+      {'reason': 'out of shai'},
+      actor: 'chef',
+      device: 'kit',
+    ),
+  );
+  ok(
+    cafe.send('adjustment.request', 'adj1', {
+      'visit_id': 'v1',
+      'kind': 'discount',
+      'amount_santim': 1000,
+      'reason': 'regular guest',
+    }, actor: 'w1'),
+  );
+  ok(cafe.send('adjustment.decide', 'adj1', {'approve': false}));
   for (final (line, qty) in [(1, 2), (2, 1)]) {
     ok(
       cafe.send(

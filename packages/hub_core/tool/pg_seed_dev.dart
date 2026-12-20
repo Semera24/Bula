@@ -26,6 +26,7 @@ Future<void> main() async {
   for (final f in [
     '../../db/postgres/0001_bula_cloud.sql',
     '../../db/postgres/0002_staff_rbac.sql',
+    '../../db/postgres/0003_kitchen_bills.sql',
   ]) {
     await env.run(database: devDb, file: f);
   }
@@ -55,7 +56,8 @@ Future<void> main() async {
   final dir = Directory.systemTemp.createTempSync('bula_seed_');
   final cafe = Cafe(dir, sqlite: true)..setUp();
   runCafeFlow(cafe);
-  // A second visit still open: order in the kitchen, part paid in cash.
+  // A second visit still open: order in the kitchen, part paid in cash,
+  // a discount waiting for approval.
   ok(
     cafe.send('dining_table.set', 'table-2', {
       'label': 'T2',
@@ -66,7 +68,7 @@ Future<void> main() async {
   );
   ok(cafe.send('visit.open', 'v2', {'table_id': 'table-2'}, actor: 'w2'));
   ok(
-    cafe.send('order.place', 'o2', {
+    cafe.send('order.place', 'o3', {
       'visit_id': 'v2',
       'lines': [
         {'item_id': 'item-shai', 'qty': 2},
@@ -79,6 +81,15 @@ Future<void> main() async {
       'method': 'cash',
       'amount_santim': 2000,
     }, actor: 'cash'),
+  );
+  // A discount the waiter asked for, still waiting for the owner.
+  ok(
+    cafe.send('adjustment.request', 'adj2', {
+      'visit_id': 'v2',
+      'kind': 'discount',
+      'amount_santim': 500,
+      'reason': 'regular guest',
+    }, actor: 'w2'),
   );
 
   final store = cafe.hub.store as SqliteHubStore;
@@ -109,6 +120,7 @@ Future<void> main() async {
       "SELECT 'rbac grants', count(*) FROM rbac_grant UNION ALL "
       "SELECT 'orders', count(*) FROM customer_order UNION ALL "
       "SELECT 'payments', count(*) FROM payment UNION ALL "
+      "SELECT 'bill adjustments', count(*) FROM bill_adjustment UNION ALL "
       "SELECT 'events', count(*) FROM sync_event",
     ),
   );

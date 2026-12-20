@@ -698,6 +698,9 @@ class Hub {
     return (null, null, invalid('unknown command'));
   }
 
+  /// Read-only view of the business entities (receipts, reports).
+  DomainView get domainView => _view;
+
   late final DomainView _view = DomainView(
     stateOf: (id) => _entities[id]?.state,
     idsOf: (table) => _domainIds[table] ?? const <String>{},

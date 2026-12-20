@@ -56,38 +56,8 @@ void main() {
   setUp(() async {
     dir = Directory.systemTemp.createTempSync('bula_sync_');
     cafe = Cafe(dir, sqlite: true)..setUp();
-    ok(cafe.send('visit.open', 'v1', {'table_id': 'table-1'}, actor: 'w1'));
-    ok(
-      cafe.send('order.place', 'o1', {
-        'visit_id': 'v1',
-        'lines': [
-          {'item_id': 'item-buna', 'qty': 2},
-          {'item_id': 'item-shai', 'qty': 1},
-        ],
-      }, actor: 'w1'),
-    );
-    for (final (line, qty) in [(1, 2), (2, 1)]) {
-      ok(
-        cafe.send(
-          'order.mark_ready',
-          'o1',
-          {'line_no': line, 'ready_qty': qty},
-          actor: 'chef',
-          device: 'kit',
-        ),
-      );
-    }
-    ok(cafe.send('order.serve', 'o1', {}, actor: 'w1'));
-    ok(
-      cafe.send('payment.record', 'p1', {
-        'visit_id': 'v1',
-        'method': 'telebirr',
-        'amount_santim': 12733,
-        'tip_santim': 1000,
-        'reference': 'TX998877',
-      }, actor: 'cash'),
-    );
-    ok(cafe.send('visit.close', 'v1', {}, actor: 'cash'));
+    // The shared café day (support/cafe.dart) touches every table.
+    runCafeFlow(cafe);
     cloudDb = SqliteSyncDb();
     cloud = CloudIngest(cloudDb);
     await cloud.registerHub(
