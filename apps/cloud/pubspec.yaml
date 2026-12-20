@@ -1,0 +1,25 @@
+name: bula_cloud
+description: Bula cloud API (W1). Receives hub events, owner web sign-in. Dart, runs hub_core's own rules.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  crypto: ^3.0.6
+  hub_core:
+    path: ../../packages/hub_core
+  postgres: 3.7.2
+
+dev_dependencies:
+  lints: ^6.0.0
+  sqlite3: 3.9.3
+  test: ^1.30.0
+
+# hub_core uses the bundled SQLite3MultipleCiphers build; the cloud does not
+# open SQLite itself (tests do, through hub_core's café helper).
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc

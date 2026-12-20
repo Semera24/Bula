@@ -1,6 +1,6 @@
 # Plan: adopting the Weraje Ale handover in Bula (for owner review)
 
-Status: **plan only, no code written.** 2026-12-21.
+Status: owner accepted §3's recommendations on 2026-12-21 (D-35). **W1 done** (`apps/cloud`, see PROGRESS); W2–W4 not started.
 Source: the owner's handover note "Weraje Ale → Bula", and Weraje Ale's repo
 at fb2becd, which I read only and did not change: `web/server/telebirr.js`,
 `web/server/app.js` (pay and delete-account parts), `web/README.md`,

@@ -93,6 +93,21 @@ Added 2026-12-20 (hub migration v4, cloud `0003_kitchen_bills.sql`, D-34). A col
 | `bill_adjustment` (new) | visit, kind (`line_void`, `discount`), order, line, qty, `amount_santim`, reason, status (`pending`, `approved`, `rejected`), requested by/at, decided by/at | amount > 0; a line void names its order, line and qty, a discount names none; pending ⇔ not decided; never below what is paid or pending; four eyes |
 
 
+## Cloud-only tables (cloud API, W1)
+
+Added 2026-12-21 by `apps/cloud` (migration `cloud_0001_web_auth`, recorded in `cloud_migration` with its SHA-256). They are never on the hub and never synced. Sign-in and hub requests read them before the café is known, so they have no row-level security; the API role gets only what it needs.
+
+| Table | Holds | API role may |
+|---|---|---|
+| `web_account` | owner/manager web sign-in: login (lowercase email or phone), name, role, PBKDF2 hash, failed tries, locked until, disabled; `staff_id` links to `staff_member` | read; change only the lockout columns |
+| `web_session` | SHA-256 of the session token, account, expiry (12 h) | read, add, delete |
+| `hub_credential` | the hub that may upload for a branch: SHA-256 of its token, revoked | read |
+| `cloud_migration` | applied migrations and their SHA-256 | read |
+
+Accounts and hub tokens are created by the operator (`apps/cloud/bin/admin.dart`) until the sign-up and pairing screens exist. PINs stay on the hub (D-29).
+
+## Commands (hub)
+
 | Command | Event | Permission (RBAC doc) |
 |---|---|---|
 | `menu_category.set`, `menu_item.set`, `dining_table.set` | same name | editMenuPrices (owner, manager) |
@@ -124,6 +139,8 @@ The kitchen stream gets orders with every `*_santim` field removed, at any depth
    - `conflict`: same seq, different content. Never overwritten; needs investigation.
    - `staleWriter`: the hub is older than the branch's current writer generation (failover).
 4. Row-level security: the API sets `bula.tenant_id` per transaction and connects as a role that does not own the tables.
+
+Transport (2026-12-21): the hub sends batches to `POST /api/hub/sync` on the cloud API with its own token; the server looks up the token, sets the café for the transaction and runs `CloudIngest`. See `apps/cloud/README.md`.
 
 Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the other way as **commands** sent to the hub. The hub stays the only writer for a branch. Not built yet (BULA-501).
 

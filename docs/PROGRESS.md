@@ -130,3 +130,14 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - APK: release build 51.3 MB done; NOT installed, the A36 was not connected.
 - Not built yet: late-entry screen, waiter-side remove/discount request screen, manager delegation screen. The app still uses demo data, not the hub database.
 - Local commits only; not pushed.
+
+## 2026-12-21 — W1: cloud API (D-35)
+- Owner accepted the handover plan's recommendations (`docs/WERAJE_HANDOVER_PLAN.md` §3): Contabo shared VPS, Dart cloud API (D-27 approved), no Docker Desktop for now, Play build without the SMS receiver at first, books kept for the legal period. Recorded as D-35.
+- Owner approved downloading `postgres` 3.7.2 + `buffer` 1.2.3 + `charcode` 1.4.0 (about 232 KB). Nothing else installed.
+- New `apps/cloud` (plain `dart:io`): `/health`; `POST /api/hub/sync` (hub token, runs hub_core's `CloudIngest` in a café-scoped transaction under row-level security); owner web sign-in (`/api/auth/login`, `/logout`, `/api/me`) with PBKDF2 passwords checked off the main isolate, 15-minute lockout after 5 wrong tries, per-address limit, HttpOnly SameSite=Strict session cookie; migrator that applies the shared schema files plus the cloud-only tables, records each with its SHA-256 and adopts databases set up earlier by psql; `bin/admin.dart` to create a café, an owner account and a hub token.
+- Tests: `apps/cloud` 18 pass on local PostgreSQL 17 (RFC 7914 PBKDF2 vectors; migrations run once, edited migration refused; the cloud ends with exactly the hub's rows over HTTP in batches of 3; resend, gap and forged event; missing, wrong and revoked tokens; size and shape limits; another café sees nothing; sign-in, same answer for unknown login and wrong password, lockout and its end, 12-hour expiry, disabled account, JSON-only). analyze clean. Added to `scripts/check.ps1`.
+- Ran the server on `bula_dev`: it adopted 0001–0003 and applied only `cloud_0001_web_auth`; `/health` ok; a sign-in for an unknown login got the generic refusal. The server listened on 127.0.0.1 only and was stopped after the check.
+- Measured: a PBKDF2 round costs about 4.5 µs in pure Dart, so 310,000 rounds (~1.4 s) instead of OWASP's current 600,000 (~2.7 s); stored hashes carry their own count.
+- Fixed: the "Commands (hub)" heading in `docs/DATABASE_AND_SYNC.md` had been dropped by the Phase 2 doc edit (9db0ae5); restored.
+- Not done: hub side of the upload (the hub does not call the cloud yet), W2–W4.
+- Local commit only; not pushed.

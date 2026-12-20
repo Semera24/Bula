@@ -14,6 +14,10 @@ Step 'hub_core format'   'packages/hub_core' { dart format --output=none --set-e
 Step 'hub_core analyze'  'packages/hub_core' { dart analyze --fatal-infos }
 Step 'hub_core test'     'packages/hub_core' { dart test }
 Step 'hub_core test (SQLite)' 'packages/hub_core' { $env:HUB_STORE = 'sqlite'; try { dart test } finally { Remove-Item Env:HUB_STORE } }
+Step 'cloud pub get'     'apps/cloud'        { dart pub get --offline }
+Step 'cloud format'      'apps/cloud'        { dart format --output=none --set-exit-if-changed lib test bin }
+Step 'cloud analyze'     'apps/cloud'        { dart analyze --fatal-infos }
+Step 'cloud test'        'apps/cloud'        { dart test }
 Step 'prototype analyze' 'apps/prototype'   { flutter analyze --fatal-infos }
 Step 'prototype test'    'apps/prototype'   { flutter test }
 Step 'staff pub get'     'apps/staff'        { flutter pub get --offline }
