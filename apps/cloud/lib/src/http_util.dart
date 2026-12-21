@@ -130,15 +130,24 @@ class RateLimiter {
 /// The client's address. Behind Caddy ([trustProxy]) every request comes
 /// from the proxy, so the last `X-Forwarded-For` entry (the one Caddy
 /// added) is used instead; never the first, which the client can forge.
-String clientAddress(HttpRequest req, {bool trustProxy = false}) {
-  if (trustProxy) {
-    final xff = req.headers['x-forwarded-for'];
-    if (xff != null && xff.isNotEmpty) {
-      final last = xff.last.split(',').last.trim();
-      if (last.isNotEmpty && last.length < 64) return last;
-    }
+String clientAddress(HttpRequest req, {bool trustProxy = false}) => addressFrom(
+  req.headers['x-forwarded-for'],
+  req.connectionInfo?.remoteAddress.address ?? '?',
+  trustProxy: trustProxy,
+);
+
+/// [clientAddress] without the request: the connection's [remote], or
+/// behind the proxy the last entry of the `X-Forwarded-For` lines [xff].
+String addressFrom(
+  List<String>? xff,
+  String remote, {
+  bool trustProxy = false,
+}) {
+  if (trustProxy && xff != null && xff.isNotEmpty) {
+    final last = xff.last.split(',').last.trim();
+    if (last.isNotEmpty && last.length < 64) return last;
   }
-  return req.connectionInfo?.remoteAddress.address ?? '?';
+  return remote;
 }
 
 /// HTML-escapes text for element content and quoted attributes: `&`, `<`,

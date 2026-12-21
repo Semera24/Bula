@@ -1,3 +1,18 @@
+import java.util.Properties
+
+// Release signing (D-39): the upload key lives OUTSIDE the repository.
+// android/key.properties (git-ignored) names it: storeFile=<absolute path>,
+// keyAlias=<alias>. The passwords come only from the environment
+// (BULA_KEYSTORE_PASSWORD, BULA_KEY_PASSWORD), never from a file in Git.
+// Without key.properties, release builds fall back to the debug key so
+// `flutter run --release` still works; scripts/build_release.ps1 refuses
+// to build a release for customers in that case.
+val keyProps = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val hasUploadKey = keyProps.getProperty("storeFile") != null
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -30,11 +45,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = file(keyProps.getProperty("storeFile"))
+                keyAlias = keyProps.getProperty("keyAlias")
+                storePassword = System.getenv("BULA_KEYSTORE_PASSWORD")
+                keyPassword = System.getenv("BULA_KEY_PASSWORD")
+                    ?: System.getenv("BULA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasUploadKey) {
+                signingConfigs.getByName("upload")
+            } else {
+                logger.warn("No android/key.properties: release signed with the DEBUG key (not for customers).")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
