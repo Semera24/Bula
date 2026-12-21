@@ -1,0 +1,417 @@
+// W3: the owner's dashboard from the cloud copy equals the hub's own day
+// report, day by day; who may see what; the pages and their forms. Made-up
+// café (hub_core's test café), local PostgreSQL only.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bula_cloud/bula_cloud.dart';
+import 'package:hub_core/hub_core.dart';
+import 'package:postgres/postgres.dart';
+import 'package:test/test.dart';
+
+import '../../../packages/hub_core/test/support/cafe.dart';
+import '../../../packages/hub_core/test/support/psql.dart';
+
+const testDb = 'bula_cloud_owner_test';
+const pw = 'made-up-passw0rd';
+
+class Res {
+  Res(this.status, this.text, this.headers, this.cookies);
+  final int status;
+  final String text;
+  final HttpHeaders headers;
+  final List<Cookie> cookies;
+  Map<String, Object?> get json =>
+      (jsonDecode(text) as Map).cast<String, Object?>();
+  String? get location => headers.value(HttpHeaders.locationHeader);
+}
+
+void main() {
+  final env = PgEnv.load();
+  if (env == null) {
+    test('PostgreSQL', () {}, skip: 'no .env.postgres-dev or psql');
+    return;
+  }
+
+  late Connection owner;
+  late Pool<Object?> pool;
+  late CloudServer server;
+  late Directory dir;
+  late Cafe cafe;
+  // 20 Dec, 10:00 Addis.
+  final now = DateTime.utc(2026, 12, 20, 7);
+  final client = HttpClient();
+
+  setUpAll(() async {
+    Future<void> admin(String sql) => env.run(database: 'postgres', sql: sql);
+    await admin('DROP DATABASE IF EXISTS $testDb WITH (FORCE)');
+    await admin('CREATE DATABASE $testDb');
+    final user = env.values['BULA_API_USER']!;
+    final apiPw = env.values['BULA_API_PASSWORD']!.replaceAll("'", "''");
+    await admin(
+      "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = "
+      "'$user') THEN CREATE ROLE $user LOGIN NOSUPERUSER NOBYPASSRLS; "
+      "END IF; END \$\$",
+    );
+    await admin("ALTER ROLE $user PASSWORD '$apiPw'");
+    final base = CloudConfig.fromEnv({...env.values, 'PGDATABASE': testDb});
+    final config = CloudConfig(
+      host: '127.0.0.1',
+      port: 0,
+      dbHost: base.dbHost,
+      dbPort: base.dbPort,
+      database: testDb,
+      api: base.api,
+      owner: base.owner,
+      secureCookies: false,
+    );
+    owner = await Connection.open(
+      config.endpoint(config.owner!),
+      settings: config.connectionSettings,
+    );
+    await migrate(owner, apiRole: config.api.user);
+    await createCafe(
+      owner,
+      tenantId: tenant,
+      name: 'Café A',
+      branchId: branch,
+      branchName: 'Main',
+    );
+    await createCafe(
+      owner,
+      tenantId: 'tenant-b',
+      name: 'Café B',
+      branchId: 'branch-b',
+      branchName: 'Main',
+    );
+    final hubToken = await addHub(
+      owner,
+      tenantId: tenant,
+      branchId: branch,
+      hubId: 'hub-a',
+    );
+    for (final (t, login, role, staff) in [
+      (tenant, 'owner@example.test', 'owner', 'owner'),
+      (tenant, 'manager@example.test', 'manager', 'mgr'),
+      ('tenant-b', 'owner-b@example.test', 'owner', null),
+    ]) {
+      await addWebAccount(
+        owner,
+        tenantId: t,
+        login: login,
+        displayName: 'Made-up $role',
+        password: pw,
+        role: role,
+        staffId: staff,
+        iterations: 1000,
+      );
+    }
+    pool = Pool<Object?>.withEndpoints([
+      config.endpoint(config.api),
+    ], settings: config.poolSettings(max: 4));
+    server = CloudServer(
+      pool: pool,
+      config: config,
+      clock: () => now,
+      runJobs: false,
+      fetchReceipt: (_) async => const FetchResult(FetchStatus.unreachable),
+    );
+    await server.start();
+
+    // The made-up café runs two days on its hub, then uploads everything.
+    dir = Directory.systemTemp.createTempSync('bula_owner_');
+    cafe = Cafe(dir, sqlite: true)..setUp();
+    runCafeFlow(cafe);
+    runTwoDayFlow(cafe);
+    final store = cafe.hub.store as SqliteHubStore;
+    while (true) {
+      final events = store.unsyncedEvents(limit: 50);
+      if (events.isEmpty) break;
+      final req = await client.postUrl(
+        Uri.parse('http://127.0.0.1:${server.port}/api/hub/sync'),
+      );
+      req.headers
+        ..set('Authorization', 'Bearer $hubToken')
+        ..contentType = ContentType.json;
+      req.add(
+        utf8.encode(
+          jsonEncode({
+            'writer_generation': 1,
+            'events': [for (final e in events) e.toJson()],
+          }),
+        ),
+      );
+      final res = await req.close();
+      final body = jsonDecode(await utf8.decodeStream(res)) as Map;
+      expect(body['status'], 'accepted', reason: '$body');
+      store.markSynced(body['received_seq']! as int);
+    }
+  });
+
+  tearDownAll(() async {
+    client.close(force: true);
+    await cafe.hub.close();
+    dir.deleteSync(recursive: true);
+    await server.close();
+    await pool.close();
+    await owner.close();
+  });
+
+  Future<Res> call(
+    String method,
+    String path, {
+    Map<String, String>? form,
+    List<Cookie> cookies = const [],
+    String? origin,
+  }) async {
+    final req = await client.openUrl(
+      method,
+      Uri.parse('http://127.0.0.1:${server.port}$path'),
+    );
+    req.followRedirects = false;
+    req.cookies.addAll(cookies);
+    if (origin != null) req.headers.set('Origin', origin);
+    if (form != null) {
+      req.headers.contentType = ContentType(
+        'application',
+        'x-www-form-urlencoded',
+      );
+      req.add(
+        utf8.encode(
+          form.entries
+              .map(
+                (e) =>
+                    '${Uri.encodeQueryComponent(e.key)}='
+                    '${Uri.encodeQueryComponent(e.value)}',
+              )
+              .join('&'),
+        ),
+      );
+    }
+    final res = await req.close();
+    return Res(
+      res.statusCode,
+      await utf8.decodeStream(res),
+      res.headers,
+      res.cookies,
+    );
+  }
+
+  String self() => 'http://127.0.0.1:${server.port}';
+
+  Future<Cookie> signIn(String login) async {
+    final r = await call(
+      'POST',
+      '/owner/login',
+      form: {'login': login, 'password': pw},
+      origin: self(),
+    );
+    expect(r.status, 303, reason: r.text);
+    expect(r.location, '/owner');
+    final c = r.cookies.singleWhere((c) => c.name == sessionCookieName);
+    expect(c.httpOnly, isTrue);
+    return Cookie(sessionCookieName, c.value);
+  }
+
+  String csrfOf(String html) =>
+      RegExp(r'name="csrf" value="([0-9a-f]+)"').firstMatch(html)![1]!;
+
+  Map<String, Object?> hubReport(int d) {
+    final r = addisDay(2026, 12, d);
+    return dayReport(cafe.hub.domainView, r.from, r.to).toJson();
+  }
+
+  test('the cloud report equals the hub report, day by day', () async {
+    final me = await signIn('owner@example.test');
+    for (final d in [18, 19, 20, 21]) {
+      final day = '2026-12-$d';
+      final r = await call('GET', '/api/me/report?day=$day', cookies: [me]);
+      expect(r.status, 200, reason: r.text);
+      final cloud = r.json;
+      expect(cloud['day'], day);
+      expect(cloud['branch'], {'id': branch, 'name': 'Main'});
+      expect(cloud['last_update'], isNotNull);
+      for (final k in ['day', 'branch', 'branches', 'last_update']) {
+        cloud.remove(k);
+      }
+      expect(cloud, hubReport(d), reason: day);
+    }
+    // Spot check that the days are not empty by accident.
+    expect(hubReport(19)['sales_santim'], 17733);
+    expect(hubReport(20)['sales_santim'], 2000);
+    expect(hubReport(20)['kitchen_queue'], 2);
+    // No day given: today in Addis (20 Dec at 10:00).
+    final today = await call('GET', '/api/me/report', cookies: [me]);
+    expect(today.json['day'], '2026-12-20');
+    expect(
+      (await call('GET', '/api/me/report?branch=nope', cookies: [me])).status,
+      404,
+    );
+  });
+
+  test('another café sees none of café A', () async {
+    final b = await signIn('owner-b@example.test');
+    final r = await call('GET', '/api/me/report?day=2026-12-19', cookies: [b]);
+    expect(r.status, 200);
+    expect(r.json['sales_santim'], 0);
+    expect(r.json['staff'], isEmpty);
+    expect(r.json['last_update'], isNull);
+    expect(
+      (await call('GET', '/api/me/report?branch=$branch', cookies: [b])).status,
+      404,
+    );
+    final page = await call('GET', '/owner?day=2026-12-19', cookies: [b]);
+    expect(page.text, isNot(contains('Meron')));
+    expect(page.text, contains('has not sent anything yet'));
+  });
+
+  test('dashboard pages show the hub numbers', () async {
+    expect((await call('GET', '/owner')).location, '/owner/login');
+    final me = await signIn('owner@example.test');
+    final dash = await call('GET', '/owner?day=2026-12-19', cookies: [me]);
+    expect(dash.status, 200);
+    expect(dash.headers.value('content-security-policy'), htmlCsp);
+    // Else browsers post this page's forms with `Origin: null` (refused).
+    expect(dash.headers.value('referrer-policy'), 'same-origin');
+    expect(dash.text, isNot(contains('<script')));
+    expect(dash.text, contains('177.33 birr'));
+    expect(dash.text, contains('Buna'));
+    expect(dash.text, contains('order came late'));
+    expect(dash.text, contains('Last update from the café'));
+    final today = await call('GET', '/owner', cookies: [me]);
+    expect(today.text, contains('Open tables now'));
+    expect(today.text, contains('20.00 birr'));
+
+    final pays = await call(
+      'GET',
+      '/owner/payments?day=2026-12-19',
+      cookies: [me],
+    );
+    expect(pays.text, contains('TX998877'));
+    expect(pays.text, contains('Meron Girma'));
+    expect(pays.text, contains('wrong table'));
+    final appr = await call(
+      'GET',
+      '/owner/approvals?day=2026-12-20',
+      cookies: [me],
+    );
+    expect(appr.text, contains('regular guest'));
+    expect(appr.text, contains('Approved'));
+    final staff = await call('GET', '/owner/staff', cookies: [me]);
+    expect(staff.text, contains('Tigist Bekele'));
+    final am = await call(
+      'GET',
+      '/owner?lang=am&day=2026-12-19',
+      cookies: [me],
+    );
+    expect(am.text, contains('lang="am"'));
+    expect(am.text, contains('ሽያጭ'));
+    expect(am.text, contains('ቡና'));
+    // A bad day falls back to today.
+    final bad = await call('GET', '/owner?day=2026-02-30', cookies: [me]);
+    expect(bad.status, 200);
+  });
+
+  test('a manager without "view financial reports" sees only staff', () async {
+    final m = await signIn('manager@example.test');
+    expect((await call('GET', '/owner', cookies: [m])).status, 403);
+    expect((await call('GET', '/owner/payments', cookies: [m])).status, 403);
+    expect((await call('GET', '/api/me/report', cookies: [m])).status, 403);
+    final staff = await call('GET', '/owner/staff', cookies: [m]);
+    expect(staff.status, 200);
+    expect(staff.text, contains('Dawit Tesfaye'));
+    final sub = await call('GET', '/owner/subscription', cookies: [m]);
+    expect(sub.text, isNot(contains('name="code"')));
+    final post = await call(
+      'POST',
+      '/owner/subscription',
+      form: {'csrf': csrfOf(sub.text), 'code': 'BU-AAAA-BBBB-CCCC'},
+      cookies: [m],
+    );
+    expect(post.status, 403);
+  });
+
+  test(
+    'forms: token and same origin required; code through the page',
+    () async {
+      final me = await signIn('owner@example.test');
+      final page = await call('GET', '/owner/subscription', cookies: [me]);
+      expect(page.text, contains('No paid period yet'));
+      final csrf = csrfOf(page.text);
+      final noToken = await call(
+        'POST',
+        '/owner/subscription',
+        form: {'code': 'x'},
+        cookies: [me],
+      );
+      expect(noToken.status, 403);
+      final elsewhere = await call(
+        'POST',
+        '/owner/subscription',
+        form: {'csrf': csrf, 'code': 'x'},
+        cookies: [me],
+        origin: 'https://evil.example',
+      );
+      expect(elsewhere.status, 403);
+      final crossLogin = await call(
+        'POST',
+        '/owner/login',
+        form: {'login': 'owner@example.test', 'password': pw},
+        origin: 'https://evil.example',
+      );
+      expect(crossLogin.status, 403);
+      final nullOrigin = await call(
+        'POST',
+        '/owner/login',
+        form: {'login': 'owner@example.test', 'password': pw},
+        origin: 'null',
+      );
+      expect(nullOrigin.status, 403);
+      expect(crossLogin.cookies, isEmpty);
+
+      final wrong = await call(
+        'POST',
+        '/owner/subscription',
+        form: {'csrf': csrf, 'code': 'BU-AAAA-BBBB-CCCC'},
+        cookies: [me],
+      );
+      expect(wrong.status, 400);
+      expect(wrong.text, contains(esc(codeRefused)));
+
+      final code = await server.subs.makeCode(1, by: 'test');
+      final ok = await call(
+        'POST',
+        '/owner/subscription',
+        form: {'csrf': csrf, 'code': code},
+        cookies: [me],
+        origin: self(),
+      );
+      expect(ok.status, 200, reason: ok.text);
+      expect(ok.text, contains('Code added'));
+      expect(ok.text, contains('2027-01-20'));
+
+      final out = await call(
+        'POST',
+        '/owner/logout',
+        form: {'csrf': csrf},
+        cookies: [me],
+      );
+      expect(out.status, 303);
+      expect(
+        (await call('GET', '/owner', cookies: [me])).location,
+        '/owner/login',
+      );
+    },
+  );
+
+  test('wrong password: same answer, no cookie', () async {
+    final r = await call(
+      'POST',
+      '/owner/login',
+      form: {'login': 'owner@example.test', 'password': 'not-the-password'},
+    );
+    expect(r.status, 401);
+    expect(r.cookies, isEmpty);
+    expect(r.text, contains('Wrong login or password'));
+  });
+}

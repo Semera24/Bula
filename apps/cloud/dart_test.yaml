@@ -1,0 +1,4 @@
+# The database tests share one PostgreSQL role (each file sets its password
+# in setUpAll), so test files run one at a time: in parallel, PostgreSQL
+# refuses the second ALTER ROLE ("tuple concurrently updated").
+concurrency: 1

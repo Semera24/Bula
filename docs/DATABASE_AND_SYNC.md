@@ -108,6 +108,8 @@ Added 2026-12-21 by `apps/cloud` (migration `cloud_0001_web_auth`, recorded in `
 
 Accounts and hub tokens are created by the operator (`apps/cloud/bin/admin.dart`) until the sign-up and pairing screens exist. PINs stay on the hub (D-29).
 
+W3 (2026-12-21) adds no tables. The owner dashboard reads the synced entity states (`sync_entity`) of the day's orders, payments and adjustments, joined to the business tables to pick them by branch and date, and runs hub_core's `dayReport` on them, the same function the hub runs on its own entities. So the dashboard's numbers equal the hub's (tested for four days of a made-up café).
+
 W2 (migration `cloud_0002_subscriptions`, 2026-12-21) adds Bula's own business with cafés: subscriptions and account deletion. Also cloud-only, also without row-level security (the payer is not signed in, and operators work across cafés).
 
 | Table | Holds | API role may |

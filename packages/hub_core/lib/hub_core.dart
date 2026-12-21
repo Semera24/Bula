@@ -13,6 +13,7 @@ export 'src/lan_client.dart';
 export 'src/lan_server.dart';
 export 'src/money.dart';
 export 'src/receipt.dart';
+export 'src/report.dart';
 export 'src/schema.dart';
 export 'src/spike_fixture.dart';
 export 'src/sqlite_store.dart';

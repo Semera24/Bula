@@ -1,4 +1,4 @@
-# Bula cloud API (W1, W2)
+# Bula cloud API (W1–W3)
 
 The server the café hubs send their events to, and the owner's web sign-in.
 Dart, so it runs hub_core's own schema, money and projection code (D-27,
@@ -7,8 +7,8 @@ D-35). Plain `dart:io`; the only new package is the PostgreSQL driver
 
 W2 adds the public pages (landing, privacy, account deletion), the
 subscription pay page with the telebirr receipt check, activation codes and
-the operator pages under `/admin`. Not built yet: the owner dashboard (W3)
-and the container image (W4).
+the operator pages under `/admin`. W3 adds the café owner's dashboard
+under `/owner`. Not built yet: the container image (W4).
 
 ## Endpoints
 
@@ -19,6 +19,7 @@ and the container image (W4).
 | `POST /api/auth/login` | owner or manager | `{"login", "password"}`. Sets the session cookie |
 | `POST /api/auth/logout` | signed in | ends the session |
 | `GET /api/me` | signed in | name, role, café, `paid_until` |
+| `GET /api/me/report` | owner, or a manager with "view financial reports" | the day report as JSON: `?day=YYYY-MM-DD` (Addis time, default today) and `&branch=<id>` (default the first). Same numbers as the `/owner` pages |
 | `POST /api/me/activate` | café owner | `{"code": "BU-…"}`. Adds the code's months to `paid_until` (from today, or from the current end if later). 10 tries per 10 minutes per account; an unknown, used or cancelled code gets one answer |
 
 ### Public pages (HTML, no scripts)
@@ -49,6 +50,33 @@ How a payment is checked:
 
 The code is derived from the status-link token, so the server stores only
 the SHA-256 of each. A transaction number can be used once.
+
+### Owner dashboard (`/owner`, W3)
+
+Server-rendered, no scripts, English and Amharic (`lang=am`, draft). Signs
+in with the same accounts and cookie as `/api/auth/login`, and counts the
+same tries.
+
+| Page | Shows |
+|---|---|
+| `/owner` | the day: sales, orders, average order, tips, waiting approvals; today also open tables and orders still in the kitchen; payment mix, most sold items, cancelled orders, approved discounts and voided payments |
+| `/owner/payments` | the day's payments: time, table, method, amount, tip, transaction number, who received it, voided and why |
+| `/owner/approvals` | discounts and item removals waiting (any day) and the ones decided that day. Read-only: decisions are made on the hub |
+| `/owner/staff` | names, roles, active |
+| `/owner/subscription` | paid until; the owner enters an activation code here |
+
+Every page shows when the café's hub last sent data. Pick another day
+with the date box or the day before / next day links.
+
+**Same numbers as the hub.** The report is `dayReport` in hub_core
+(`packages/hub_core/lib/src/report.dart`), a pure function of the
+entities' states. The hub runs it on its own entities; the cloud loads
+the synced copies (`sync_entity`) the day needs and runs the same function.
+`test/owner_test.dart` compares the two for four days of a made-up café.
+
+**Who sees what.** The owner sees everything. A manager sees sales and
+payments only if the owner gave them "view financial reports" on the hub;
+otherwise only the staff list. Only the owner can enter a code.
 
 ### Operator pages (`/admin`)
 
@@ -96,6 +124,10 @@ application/json`; this also blocks cross-site form posts.
 - **Pasted SMS.** Only the transaction number is taken from it. The SMS,
   the payer's name and the balance are never stored or logged.
 - **Pages** are sent with a Content-Security-Policy that allows no scripts.
+- **Owner forms** (sign-in, sign-out, code) need the session's form token
+  and are refused when the browser says they come from another site
+  (`Origin`). The owner pages use `Referrer-Policy: same-origin`, because
+  with `no-referrer` browsers send `Origin: null` for the page's own forms.
 - **Client address** for rate limits is the connection's, or with
   `BULA_TRUST_PROXY=true` the last `X-Forwarded-For` entry (only behind
   Caddy).
@@ -148,13 +180,14 @@ $env:BULA_NEW_PASSWORD = '<a password>'; dart run bin/admin.dart add-operator op
 ```
 
 Then sign in at `/admin`, set the receiver and the plans under "Plans and
-receiver", and `/pay` opens.
+receiver", and `/pay` opens. The café owner signs in at `/owner`.
 
 ## Tests
 
 Run `dart test`, from `apps/cloud`. It needs local PostgreSQL 17; without
 it, the database tests are skipped. They use their own
-`bula_cloud_test` and `bula_cloud_pay_test` databases and the made-up café
+`bula_cloud_test`, `bula_cloud_pay_test` and `bula_cloud_owner_test`
+databases (test files run one at a time, see `dart_test.yaml`) and the made-up café
 shared with hub_core's tests. Receipts in tests are made up
 (`test/fixtures/telebirr-receipt.fixture.html`) and never fetched from the
 network.

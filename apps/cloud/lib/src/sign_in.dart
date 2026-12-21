@@ -12,6 +12,18 @@ const maxFailedLogins = 5;
 const lockDuration = Duration(minutes: 15);
 const sessionLifetime = Duration(hours: 12);
 
+/// The café owners' web session cookie (JSON API and `/owner` pages).
+const sessionCookieName = 'bula_session';
+
+/// Same message for an unknown login, a wrong password, a disabled or a
+/// locked account, so the reply does not tell which logins exist.
+const loginRefused =
+    'Wrong login or password. After $maxFailedLogins wrong tries the '
+    'account waits 15 minutes.';
+
+/// Same message for unknown, used and cancelled activation codes.
+const codeRefused = 'This code is not valid or was already used.';
+
 class AccountTables {
   const AccountTables(this.accounts, this.sessions);
   final String accounts;

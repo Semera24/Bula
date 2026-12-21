@@ -1,4 +1,5 @@
-/// Bula cloud API: hub sync and owner web sign-in (W1).
+/// Bula cloud API: hub sync, owner sign-in and dashboard, subscriptions
+/// and public pages (W1–W3).
 library;
 
 export 'src/admin.dart';
@@ -9,6 +10,8 @@ export 'src/migrate.dart';
 export 'src/passwords.dart';
 export 'src/http_util.dart';
 export 'src/operator_web.dart';
+export 'src/owner_report.dart';
+export 'src/owner_web.dart';
 export 'src/public_pages.dart';
 export 'src/server.dart';
 export 'src/sign_in.dart';

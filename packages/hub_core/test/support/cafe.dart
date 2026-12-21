@@ -260,3 +260,71 @@ void runCafeFlow(Cafe cafe) {
   );
   ok(cafe.send('visit.close', 'v1', {}, actor: 'cash'));
 }
+
+/// After [runCafeFlow] (19 Dec, 12:00 Addis): a late visit on 19 Dec
+/// (23:30 Addis) with a cash payment voided and paid again with a tip and a
+/// discount left waiting; then just after midnight (20 Dec, 00:30 Addis)
+/// another order still in the kitchen, a discount approved and a telebirr
+/// part payment. The visit stays open. For the day reports (W3).
+void runTwoDayFlow(Cafe cafe) {
+  cafe.now = DateTime.utc(2026, 12, 19, 20, 30);
+  ok(cafe.send('visit.open', 'v2', {'table_id': 'table-1'}, actor: 'w2'));
+  ok(
+    cafe.send('order.place', 'o3', {
+      'visit_id': 'v2',
+      'lines': [
+        {'item_id': 'item-buna', 'qty': 3},
+      ],
+    }, actor: 'w2'),
+  );
+  ok(
+    cafe.send('payment.record', 'p2', {
+      'visit_id': 'v2',
+      'method': 'cash',
+      'amount_santim': 5000,
+    }, actor: 'cash'),
+  );
+  ok(cafe.send('payment.void', 'p2', {'reason': 'wrong table'}));
+  ok(
+    cafe.send('payment.record', 'p3', {
+      'visit_id': 'v2',
+      'method': 'cash',
+      'amount_santim': 5000,
+      'tip_santim': 500,
+    }, actor: 'cash'),
+  );
+  ok(
+    cafe.send('adjustment.request', 'adj2', {
+      'visit_id': 'v2',
+      'kind': 'discount',
+      'amount_santim': 500,
+      'reason': 'order came late',
+    }, actor: 'w2'),
+  );
+  cafe.now = DateTime.utc(2026, 12, 19, 21, 30);
+  ok(
+    cafe.send('order.place', 'o4', {
+      'visit_id': 'v2',
+      'lines': [
+        {'item_id': 'item-shai', 'qty': 2},
+      ],
+    }, actor: 'w2'),
+  );
+  ok(
+    cafe.send('adjustment.request', 'adj3', {
+      'visit_id': 'v2',
+      'kind': 'discount',
+      'amount_santim': 300,
+      'reason': 'regular guest',
+    }, actor: 'w2'),
+  );
+  ok(cafe.send('adjustment.decide', 'adj3', {'approve': true}));
+  ok(
+    cafe.send('payment.record', 'p4', {
+      'visit_id': 'v2',
+      'method': 'telebirr',
+      'amount_santim': 2000,
+      'reference': 'TX112233',
+    }, actor: 'cash'),
+  );
+}

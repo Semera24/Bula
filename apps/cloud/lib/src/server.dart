@@ -5,10 +5,11 @@
 /// - `POST /api/hub/sync`: a café hub uploads its events (Bearer token).
 /// - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`,
 ///   `POST /api/me/activate`: café owner sign-in, subscription codes.
+/// - `GET /api/me/report`: the owner's day report (W3).
 ///
-/// Web pages: public (`/`, `/pay`, `/privacy`, `/delete-account`) and the
-/// Guangut operators' admin (`/admin`). See public_pages.dart and
-/// operator_web.dart.
+/// Web pages: public (`/`, `/pay`, `/privacy`, `/delete-account`), the
+/// café owner's dashboard (`/owner`) and the Guangut operators' admin
+/// (`/admin`). See public_pages.dart, owner_web.dart and operator_web.dart.
 ///
 /// Plain `dart:io`: no web framework. Bodies are size-capped. Logs carry
 /// method, path, status and time: never bodies, tokens, passwords or
@@ -25,28 +26,27 @@ import 'config.dart';
 import 'db.dart';
 import 'http_util.dart';
 import 'operator_web.dart';
+import 'owner_report.dart';
+import 'owner_web.dart';
 import 'passwords.dart';
 import 'public_pages.dart';
 import 'sign_in.dart';
 import 'subscriptions.dart';
 import 'telebirr.dart';
 
-export 'sign_in.dart' show lockDuration, maxFailedLogins, sessionLifetime;
-
-const sessionCookieName = 'bula_session';
+export 'sign_in.dart'
+    show
+        codeRefused,
+        lockDuration,
+        loginRefused,
+        maxFailedLogins,
+        sessionCookieName,
+        sessionLifetime;
 
 /// Upload limits per sync request.
 const maxSyncBytes = 4 * 1024 * 1024;
 const maxSyncEvents = 1000;
 const maxJsonBytes = 16 * 1024;
-
-/// Same message for an unknown login, a wrong password, a disabled or a
-/// locked account, so the reply does not tell which logins exist.
-const loginRefused =
-    'Wrong login or password. After $maxFailedLogins wrong tries the '
-    'account waits 15 minutes.';
-
-const codeRefused = 'This code is not valid or was already used.';
 
 typedef Log = void Function(String line);
 
@@ -78,8 +78,17 @@ class CloudServer {
       secureCookies: config.secureCookies,
       trustProxy: config.trustProxy,
     );
-    _loginLimit = RateLimiter(20, const Duration(minutes: 10), _clock);
-    _codeLimit = RateLimiter(10, const Duration(minutes: 10), _clock);
+    ownerWeb = OwnerWeb(
+      pool: pool,
+      web: web,
+      subs: subs,
+      clock: _clock,
+      secureCookies: config.secureCookies,
+      trustProxy: config.trustProxy,
+    );
+    // One count of tries for the JSON API and the owner pages.
+    _loginLimit = ownerWeb.loginLimit;
+    _codeLimit = ownerWeb.codeLimit;
   }
 
   /// Connections as the API role (row-level security applies).
@@ -95,6 +104,7 @@ class CloudServer {
   late final SignIn web;
   late final PublicPages publicPages;
   late final OperatorWeb operatorWeb;
+  late final OwnerWeb ownerWeb;
   late final RateLimiter _loginLimit;
   late final RateLimiter _codeLimit;
   HttpServer? _server;
@@ -204,15 +214,19 @@ class CloudServer {
         await _me(req);
       case '/api/me/activate' when m == 'POST':
         await _activate(req);
+      case '/api/me/report' when m == 'GET':
+        await _report(req);
       case '/health' ||
           '/api/hub/sync' ||
           '/api/auth/login' ||
           '/api/auth/logout' ||
           '/api/me' ||
-          '/api/me/activate':
+          '/api/me/activate' ||
+          '/api/me/report':
         throw const HttpError(405, 'Method not allowed.');
       default:
         if (await operatorWeb.handle(req)) return true;
+        if (await ownerWeb.handle(req)) return true;
         return publicPages.handle(req);
     }
     return true;
@@ -377,6 +391,41 @@ class CloudServer {
     await sendJson(req.response, 200, {
       ...a,
       'paid_until': until.toIso8601String(),
+    });
+  }
+
+  /// The owner's day report as JSON (`?day=YYYY-MM-DD&branch=<id>`), the
+  /// same numbers as the `/owner` pages.
+  Future<void> _report(HttpRequest req) async {
+    final token = cookieValue(req, sessionCookieName);
+    final id = await _signedIn(req);
+    final user = await webUser(pool, id, token!);
+    if (!user.money) {
+      throw const HttpError(403, 'Your role cannot see sales and payments.');
+    }
+    final q = req.uri.queryParameters;
+    final day = dayFrom(q['day'], _clock());
+    final branches = await branchesOf(pool, user.tenantId);
+    final branch = q['branch'] == null
+        ? branches.firstOrNull
+        : branches.where((b) => b.id == q['branch']).firstOrNull;
+    if (branch == null) throw const HttpError(404, 'No such branch.');
+    final report = await cloudDayReport(
+      pool,
+      tenantId: user.tenantId,
+      branchId: branch.id,
+      from: day.from,
+      to: day.to,
+    );
+    final last = await lastUpdate(pool, user.tenantId, branch.id);
+    await sendJson(req.response, 200, {
+      'day': day.date,
+      'branch': {'id': branch.id, 'name': branch.name},
+      'branches': [
+        for (final b in branches) {'id': b.id, 'name': b.name},
+      ],
+      'last_update': last?.toUtc().toIso8601String(),
+      ...report.toJson(),
     });
   }
 
