@@ -575,6 +575,108 @@ void main() {
     expect((await call('GET', '/nothing-here')).status, 404);
   });
 
+  test(
+    'admin: cafés, team, first password, search; viewers only look',
+    () async {
+      final (c, csrf) = await operator('op@example.test');
+      final cafes = await call('GET', '/admin/cafes', cookies: [c]);
+      expect(cafes.status, 200);
+      expect(cafes.text, contains('Café A'));
+      expect(cafes.text, contains('Owner B'));
+      expect(cafes.text, contains('<script src="/assets/bula.js" defer>'));
+
+      final found = await call('GET', '/admin/search?q=owner-b', cookies: [c]);
+      expect(found.text, contains('<mark>owner-b</mark>@example.test'));
+      expect(found.text, contains('Café B'));
+      final cafe = await call('GET', '/admin/search?q=tenant-a', cookies: [c]);
+      expect(cafe.text, contains('<mark>tenant-a</mark>'));
+
+      final added = await call(
+        'POST',
+        '/admin/team',
+        form: {
+          'csrf': csrf,
+          'do': 'add',
+          'name': 'Made-up Operator',
+          'login': 'new-op@example.test',
+          'role': 'viewer',
+        },
+        cookies: [c],
+      );
+      expect(added.status, 200, reason: added.text);
+      final temp = RegExp(r'id="newpw">([^<]+)<').firstMatch(added.text)![1]!;
+      final first = await call(
+        'POST',
+        '/admin/login',
+        form: {'login': 'new-op@example.test', 'password': temp},
+      );
+      expect(first.location, '/admin/account');
+      final n = Cookie(
+        operatorCookie,
+        first.cookies.singleWhere((x) => x.name == operatorCookie).value,
+      );
+      expect(
+        (await call('GET', '/admin/payments', cookies: [n])).location,
+        '/admin/account',
+      );
+      final changed = await call(
+        'POST',
+        '/admin/account',
+        form: {
+          'csrf': csrfFor(n.value),
+          'do': 'password',
+          'current': temp,
+          'next': 'made-up-op-pass-1',
+          'repeat': 'made-up-op-pass-1',
+        },
+        cookies: [n],
+      );
+      expect(changed.text, contains('Password changed'));
+      expect((await call('GET', '/admin/payments', cookies: [n])).status, 200);
+      // A viewer sees the team but cannot change it.
+      final seen = await call('GET', '/admin/team', cookies: [n]);
+      expect(seen.text, contains('Op Admin'));
+      expect(seen.text, isNot(contains('Add a person')));
+      expect(
+        (await call(
+          'POST',
+          '/admin/team',
+          form: {'csrf': csrfFor(n.value), 'do': 'add'},
+          cookies: [n],
+        )).status,
+        403,
+      );
+      // ...but changes their own name.
+      final named = await call(
+        'POST',
+        '/admin/account',
+        form: {
+          'csrf': csrfFor(n.value),
+          'do': 'profile',
+          'name': 'Made-up Op 2',
+        },
+        cookies: [n],
+      );
+      expect(named.text, contains('Made-up Op 2'));
+      final id =
+          (await owner.execute(
+                "SELECT id FROM operator_account WHERE login = 'new-op@example.test'",
+              )).single.single!
+              as String;
+      final gone = await call(
+        'POST',
+        '/admin/team',
+        form: {'csrf': csrf, 'do': 'delete', 'id': id},
+        cookies: [c],
+      );
+      expect(gone.text, contains('Account deleted'));
+      expect(
+        (await call('GET', '/admin/payments', cookies: [n])).location,
+        '/admin/login',
+      );
+    },
+  );
+
   test('logs carry no status-link tokens, codes or pasted text', () {
     final all = logs.join('\n');
     expect(all, isNot(contains('Dear Customer')));

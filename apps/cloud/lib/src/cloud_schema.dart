@@ -155,21 +155,52 @@ CREATE TABLE deletion_request (
 );
 CREATE INDEX deletion_request_status ON deletion_request (status, created_at);
 ''',
+  // Accounts managed from the web: the owner adds staff accounts, operators
+  // add operators. New and reset accounts must choose their own password.
+  'cloud_0003_accounts': '''
+ALTER TABLE web_account ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE web_account ADD COLUMN last_login_at TIMESTAMPTZ;
+ALTER TABLE web_account ADD COLUMN created_by TEXT;
+ALTER TABLE operator_account ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE operator_account ADD COLUMN last_login_at TIMESTAMPTZ;
+ALTER TABLE operator_account ADD COLUMN created_by TEXT;
+
+-- A login is looked up before the café is known (sign-in), so anyone may
+-- read; adding, changing and deleting only inside the café the transaction
+-- is set to. Not FORCEd: the owner role (admin.dart) works across cafés.
+ALTER TABLE web_account ENABLE ROW LEVEL SECURITY;
+CREATE POLICY web_account_read ON web_account FOR SELECT USING (true);
+CREATE POLICY web_account_add ON web_account FOR INSERT
+  WITH CHECK (tenant_id = current_setting('bula.tenant_id', true));
+CREATE POLICY web_account_change ON web_account FOR UPDATE
+  USING (tenant_id = current_setting('bula.tenant_id', true))
+  WITH CHECK (tenant_id = current_setting('bula.tenant_id', true));
+CREATE POLICY web_account_remove ON web_account FOR DELETE
+  USING (tenant_id = current_setting('bula.tenant_id', true));
+''',
 };
 
 /// What the API role may do. Business tables: read and write (row-level
-/// security limits each request to its tenant); reference tables and
-/// accounts: read only, except the lockout counters and sessions.
+/// security limits each request to its tenant); reference tables: read
+/// only. Accounts: add, delete and change the listed columns (never the
+/// login or the café); café accounts only inside the request's café
+/// (row-level security, cloud_0003).
 String apiGrants(String role) =>
     '''
 GRANT USAGE ON SCHEMA public TO $role;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO $role;
 REVOKE INSERT, UPDATE ON rbac_grant, device_ceiling, schema_version, tenant,
   branch, cloud_migration, web_account, hub_credential FROM $role;
-GRANT UPDATE (failed_logins, locked_until) ON web_account TO $role;
+GRANT INSERT, DELETE ON web_account TO $role;
+GRANT UPDATE (display_name, role, staff_id, password_hash, disabled,
+  must_change_password, failed_logins, locked_until, last_login_at)
+  ON web_account TO $role;
 GRANT DELETE ON web_session TO $role;
 REVOKE INSERT, UPDATE ON operator_account FROM $role;
-GRANT UPDATE (failed_logins, locked_until) ON operator_account TO $role;
+GRANT INSERT, DELETE ON operator_account TO $role;
+GRANT UPDATE (display_name, role, password_hash, disabled,
+  must_change_password, failed_logins, locked_until, last_login_at)
+  ON operator_account TO $role;
 GRANT DELETE ON operator_session, deletion_request TO $role;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO $role;
 ''';

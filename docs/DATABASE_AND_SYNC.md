@@ -122,6 +122,12 @@ W2 (migration `cloud_0002_subscriptions`, 2026-12-21) adds Bula's own business w
 | `tenant_subscription` | paid until, per café | read, add, change |
 | `deletion_request` | contact, café name, reason, status. When closed the contact is masked and the reason removed; deleted 90 days after closing | read, add, change, delete |
 
+Migration `cloud_0003_accounts` (2026-12-21) lets owners and operators manage accounts from the web (`/owner/team`, `/admin/team`).
+
+- Both account tables gain `must_change_password` (set for an account made or reset by someone else, until they choose their own password), `last_login_at` and `created_by` (the name of who added it).
+- `web_account` gets row-level security for writes: anyone may read (sign-in looks up a login before the café is known), but adding, changing and deleting work only on rows of the café the transaction is set to (`bula.tenant_id`). It is not forced, so the tables' owner (`admin.dart`) still works across cafés.
+- The API role may now add and delete accounts and change only: name, role, staff link (café accounts), password hash, turned off, must-change, and the sign-in columns. Never the login or the café.
+
 ## Commands (hub)
 
 | Command | Event | Permission (RBAC doc) |

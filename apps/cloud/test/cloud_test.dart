@@ -209,6 +209,7 @@ void main() {
       '0003_kitchen_bills',
       'cloud_0001_web_auth',
       'cloud_0002_subscriptions',
+      'cloud_0003_accounts',
     ]);
     expect(await migrate(owner, apiRole: config.api.user), isEmpty);
     await checkSchema(pool);

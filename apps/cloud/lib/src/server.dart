@@ -10,6 +10,7 @@
 /// Web pages: public (`/`, `/pay`, `/privacy`, `/delete-account`), the
 /// café owner's dashboard (`/owner`) and the Guangut operators' admin
 /// (`/admin`). See public_pages.dart, owner_web.dart and operator_web.dart.
+/// `GET /assets/bula.js`: the signed-in pages' optional script (D-37).
 ///
 /// Plain `dart:io`: no web framework. Bodies are size-capped. Logs carry
 /// method, path, status and time: never bodies, tokens, passwords or
@@ -33,6 +34,7 @@ import 'public_pages.dart';
 import 'sign_in.dart';
 import 'subscriptions.dart';
 import 'telebirr.dart';
+import 'web_ui.dart' show bulaJs;
 
 export 'sign_in.dart'
     show
@@ -216,13 +218,25 @@ class CloudServer {
         await _activate(req);
       case '/api/me/report' when m == 'GET':
         await _report(req);
+      case '/assets/bula.js' when m == 'GET':
+        // Same for everyone, so it may be kept a day (D-37).
+        req.response
+          ..headers.contentType = ContentType(
+            'text',
+            'javascript',
+            charset: 'utf-8',
+          )
+          ..headers.set('Cache-Control', 'public, max-age=86400')
+          ..write(bulaJs);
+        await req.response.close();
       case '/health' ||
           '/api/hub/sync' ||
           '/api/auth/login' ||
           '/api/auth/logout' ||
           '/api/me' ||
           '/api/me/activate' ||
-          '/api/me/report':
+          '/api/me/report' ||
+          '/assets/bula.js':
         throw const HttpError(405, 'Method not allowed.');
       default:
         if (await operatorWeb.handle(req)) return true;
@@ -432,7 +446,8 @@ class CloudServer {
   Future<Map<String, Object?>> _account(String id) async {
     final a = (await rows(
       pool,
-      'SELECT a.id, a.display_name, a.role, a.tenant_id, t.name AS cafe '
+      'SELECT a.id, a.display_name, a.role, a.tenant_id, '
+      'a.must_change_password, t.name AS cafe '
       r'FROM web_account a JOIN tenant t ON t.id = a.tenant_id WHERE a.id = $1',
       [id],
     )).single;
@@ -443,6 +458,7 @@ class CloudServer {
       'role': a['role'],
       'tenant_id': a['tenant_id'],
       'cafe': a['cafe'],
+      'must_change_password': a['must_change_password'] == true,
       'paid_until': until?.toIso8601String(),
     };
   }

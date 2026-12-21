@@ -105,7 +105,7 @@ class LangButton extends StatelessWidget {
   }
 }
 
-/// App bar used by every staff screen: menu (phone), mark, title, language,
+/// App bar used by every staff screen: menu (phone), mark (signed out only), title, language,
 /// account.
 PreferredSizeWidget bulaAppBar(
   BuildContext context,
@@ -123,8 +123,12 @@ PreferredSizeWidget bulaAppBar(
   automaticallyImplyLeading: ShellScope.maybeOf(context) == null,
   title: Row(
     children: [
-      BulaMark(size: 32, light: dark),
-      const SizedBox(width: 12),
+      // One picture in the bar: signed in, the person's photo (account
+      // menu, right) stands for them; the Bula mark only when signed out.
+      if (context.me == null) ...[
+        BulaMark(size: 32, light: dark),
+        const SizedBox(width: 12),
+      ],
       Flexible(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

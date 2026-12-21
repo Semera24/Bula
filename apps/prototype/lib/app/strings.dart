@@ -518,6 +518,22 @@ const Map<String, (String, String)> _s = {
     'Cloud sync paused · all data safe on the hub',
     'የደመና ማመሳሰል ቆሟል · ሁሉም መረጃ በማዕከሉ ደህና ነው',
   ),
+  // Adding staff: an invite code from the owner, the person's own PIN.
+  'addStaff': ('Add staff', 'ሠራተኛ ጨምር'),
+  'newInvite': ('New invite code', 'አዲስ የግብዣ ኮድ'),
+  'addStaffHint': (
+    'They get a one-time invite code and choose their own PIN with it.',
+    'የአንድ ጊዜ የግብዣ ኮድ ያገኛሉ፤ በእሱም የራሳቸውን ፒን ይመርጣሉ።',
+  ),
+  'staffName': ('Name', 'ስም'),
+  'errStaffName': ('Enter their name', 'ስማቸውን ያስገቡ'),
+  'makeInvite': ('Make invite code', 'የግብዣ ኮድ ፍጠር'),
+  'inviteGive': (
+    'Give this code to them in person. On their phone: Bula → "I have an invite code". It works once, for 48 hours.',
+    'ይህን ኮድ በአካል ይስጧቸው። በስልካቸው፦ ቡላ → "የግብዣ ኮድ አለኝ"። አንድ ጊዜ ብቻ፣ ለ48 ሰዓት ይሠራል።',
+  ),
+  'resetPin': ('Forgot PIN: new invite code', 'ፒን ረሳ፦ አዲስ የግብዣ ኮድ'),
+  'gotIt': ('Done', 'ጨርሻለሁ'),
 };
 
 String tr(String key, String lang) {

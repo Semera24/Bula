@@ -1,22 +1,26 @@
 /// The café owner's web dashboard (`/owner`, W3): today's sales, payments,
-/// approvals and staff from the cloud copy, read-only; plus the
-/// subscription (paid until, enter an activation code).
+/// approvals, staff and menu from the cloud copy, read-only; the team of
+/// people who may sign in here; the subscription; a search over all of it.
 ///
-/// Server-rendered HTML, no scripts, so it is light on a phone's data.
+/// Server-rendered HTML in the shared frame (web_ui.dart): every page works
+/// without JavaScript (D-36); `/assets/bula.js` only adds shortcuts (D-37).
 /// The JSON at `/api/me/report` carries the same report for a later app.
 /// English and Amharic (`lang=am`); the Amharic is a draft for a native
 /// speaker to check.
 ///
-/// Who sees what: the owner sees everything. A manager sees the money pages
-/// only when the owner delegated "view financial reports" to them on the
-/// hub; otherwise only the staff list. Approvals are made on the hub.
+/// Who sees what: the owner sees everything and manages the team. A
+/// manager sees the money pages only when the owner delegated "view
+/// financial reports" to them on the hub; otherwise staff and menu.
+/// Approvals are made on the hub.
 library;
 
 import 'dart:io';
 
-import 'package:hub_core/hub_core.dart';
+import 'package:hub_core/hub_core.dart' hide Col;
 import 'package:postgres/postgres.dart';
 
+import 'account_pages.dart';
+import 'accounts.dart';
 import 'db.dart';
 import 'http_util.dart';
 import 'operator_web.dart' show csrfFor;
@@ -24,6 +28,8 @@ import 'owner_report.dart';
 import 'passwords.dart';
 import 'sign_in.dart';
 import 'subscriptions.dart';
+import 'telebirr.dart' show amountToSantim;
+import 'web_ui.dart';
 
 /// The signed-in owner or manager.
 class WebUser {
@@ -35,6 +41,7 @@ class WebUser {
     required this.cafe,
     required this.money,
     required this.token,
+    this.mustChange = false,
   });
   final String id;
   final String name;
@@ -45,6 +52,9 @@ class WebUser {
   /// May see sales and payments.
   final bool money;
   final String token;
+
+  /// Must choose a new password before anything else.
+  final bool mustChange;
   bool get owner => role == 'owner';
   String get csrf => csrfFor(token);
 }
@@ -58,7 +68,8 @@ Future<WebUser> webUser(
   final a = (await rows(
     pool,
     'SELECT a.id, a.display_name, a.role, a.tenant_id, a.staff_id, '
-    't.name AS cafe FROM web_account a JOIN tenant t ON t.id = a.tenant_id '
+    'a.must_change_password, t.name AS cafe '
+    'FROM web_account a JOIN tenant t ON t.id = a.tenant_id '
     r'WHERE a.id = $1',
     [accountId],
   )).single;
@@ -84,6 +95,7 @@ Future<WebUser> webUser(
     cafe: a['cafe']! as String,
     money: money,
     token: token,
+    mustChange: a['must_change_password'] == true,
   );
 }
 
@@ -128,10 +140,33 @@ const _strings = <String, (String, String)>{
   'payments': ('Payments', 'ክፍያዎች'),
   'approvals': ('Approvals', 'ፈቃዶች'),
   'staff': ('Staff', 'ሠራተኞች'),
+  'menu': ('Menu', 'ምናሌ'),
+  'team': ('Team', 'ቡድን'),
+  'account': ('My account', 'የእኔ መለያ'),
+  'search': ('Search', 'ፈልግ'),
   'subscription': ('Subscription', 'ደንበኝነት'),
+  'gOverview': ('Overview', 'አጠቃላይ'),
+  'gMoney': ('Money', 'ገንዘብ'),
+  'gCafe': ('Café', 'ካፌ'),
+  'gAccount': ('Account', 'መለያ'),
+  'ownerArea': ('Owner dashboard', 'የባለቤት ዳሽቦርድ'),
+  'searchHint': (
+    'Search staff, payments, orders, tables, menu…',
+    'ሠራተኛ፣ ክፍያ፣ ትዕዛዝ፣ ጠረጴዛ፣ ምናሌ ይፈልጉ…',
+  ),
+  'profile': ('Profile', 'መገለጫ'),
+  'changePassword': ('Change password', 'የይለፍ ቃል ቀይር'),
+  'appearance': ('Appearance', 'ገጽታ'),
+  'light': ('Light', 'ብሩህ'),
+  'dark': ('Dark', 'ጨለማ'),
+  'system': ('Device', 'መሣሪያ'),
   'signOut': ('Sign out', 'ውጣ'),
   'signIn': ('Sign in', 'ግባ'),
   'signInTitle': ('Café owner sign-in', 'የካፌ ባለቤት መግቢያ'),
+  'signInSub': (
+    'Sales, payments, staff and your subscription, from anywhere.',
+    'ሽያጭ፣ ክፍያ፣ ሠራተኞች እና ደንበኝነትዎ፣ ከየትም ቦታ።',
+  ),
   'login': ('Email or phone', 'ኢሜይል ወይም ስልክ'),
   'password': ('Password', 'የይለፍ ቃል'),
   'sales': ('Sales', 'ሽያጭ'),
@@ -185,6 +220,17 @@ const _strings = <String, (String, String)>{
   'kitchen': ('Kitchen', 'ወጥ ቤት'),
   'storekeeper': ('Storekeeper', 'ዕቃ ቤት'),
   'accountant': ('Accountant', 'ሒሳብ ሠራተኛ'),
+  'ownerWhat': (
+    'Everything: sales, payments, staff, menu, the team and the '
+        'subscription.',
+    'ሁሉንም፦ ሽያጭ፣ ክፍያ፣ ሠራተኞች፣ ምናሌ፣ ቡድኑን እና ደንበኝነቱን።',
+  ),
+  'managerWhat': (
+    'Staff and menu. Sales and payments only when the owner allows "view '
+        'financial reports" for their staff member on the hub.',
+    'ሠራተኞችና ምናሌ። ሽያጭና ክፍያ ባለቤቱ በሃቡ ላይ "የገንዘብ ሪፖርቶችን ማየት" '
+        'ሲፈቅድላቸው ብቻ።',
+  ),
   'lastUpdate': ('Last update from the café', 'ከካፌው የመጨረሻ መረጃ'),
   'neverSynced': (
     'The café hub has not sent anything yet.',
@@ -198,6 +244,10 @@ const _strings = <String, (String, String)>{
     'Your role cannot see sales and payments. Ask the owner to allow '
         '"view financial reports" for you.',
     'ሚናዎ ሽያጭና ክፍያዎችን ማየት አይችልም። ባለቤቱ "የገንዘብ ሪፖርቶችን ማየት" እንዲፈቅድልዎ ይጠይቁ።',
+  ),
+  'ownerOnlyTeam': (
+    'Only the café owner can manage the team.',
+    'ቡድኑን ማስተዳደር የሚችለው የካፌው ባለቤት ብቻ ነው።',
   ),
   'paidUntil': ('Paid until', 'የተከፈለው እስከ'),
   'notPaid': ('No paid period yet.', 'እስካሁን የተከፈለ ጊዜ የለም።'),
@@ -217,41 +267,48 @@ const _strings = <String, (String, String)>{
   'next': ('Next day →', 'የሚቀጥለው ቀን →'),
   'branch': ('Branch', 'ቅርንጫፍ'),
   'show': ('Show', 'አሳይ'),
+  'item': ('Item', 'ዕቃ'),
+  'category': ('Category', 'ምድብ'),
+  'price': ('Price', 'ዋጋ'),
+  'available': ('Available', 'አለ'),
+  'soldOut': ('Not available', 'የለም'),
+  'menuHelp': (
+    'Change the menu on the café hub; it shows here after the next sync.',
+    'ምናሌውን በካፌው ሃብ ላይ ይቀይሩ፤ ከሚቀጥለው ማመሳሰል በኋላ እዚህ ይታያል።',
+  ),
+  'total': ('Total', 'ድምር'),
+  'searchShort': (
+    'Type at least 2 letters or digits.',
+    'ቢያንስ 2 ፊደላት ወይም ቁጥሮች ይጻፉ።',
+  ),
+  'result': ('result for', 'ውጤት ለ'),
+  'results': ('results for', 'ውጤቶች ለ'),
+  'nothingFound': (
+    'Nothing found. Try a name, a transaction number, an amount or an '
+        'order number.',
+    'ምንም አልተገኘም። ስም፣ የግብይት ቁጥር፣ መጠን ወይም የትዕዛዝ ቁጥር ይሞክሩ።',
+  ),
+  'pages': ('Pages', 'ገጾች'),
+  'tables': ('Tables', 'ጠረጴዛዎች'),
+  'order': ('Order', 'ትዕዛዝ'),
+  'seats': ('seats', 'መቀመጫዎች'),
 };
 
 String _t(String key, String lang) {
   final v = _strings[key];
-  if (v == null) return key;
+  if (v == null) return accountWord(key, lang);
   return lang == 'am' && v.$2.isNotEmpty ? v.$2 : v.$1;
 }
 
-const _css = '''
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,"Segoe UI",Roboto,"Noto Sans Ethiopic",sans-serif;color:#14212B;background:#F4F7FA}
-header{background:linear-gradient(90deg,#0B5FA5,#1F7BC8);color:#fff;padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-header a{color:#fff;text-decoration:none}header a.on{border-bottom:3px solid #FFC20E}header .sp{flex:1}
-header .lang{border:1px solid rgba(255,255,255,.6);border-radius:16px;padding:1px 10px;font-size:14px}
-main{padding:16px;max-width:1100px;margin:0 auto}
-.card{background:#fff;border:1px solid #DCE3EA;border-radius:12px;padding:16px;margin:0 0 14px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin:0 0 14px}
-.kpi{background:#fff;border:1px solid #DCE3EA;border-radius:12px;padding:12px 14px}
-.kpi b{display:block;font-size:22px}.kpi span{color:#5A6B78;font-size:13px}
-.kpi.warn{border-color:#F2B705;background:#FFF8E1}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
-table{border-collapse:collapse;width:100%}td,th{padding:7px 8px;border-bottom:1px solid #DCE3EA;text-align:left;vertical-align:top}
-td.n,th.n{text-align:right;white-space:nowrap}
-.bar{height:8px;background:#E7EDF3;border-radius:4px}.bar i{display:block;height:8px;background:#0B5FA5;border-radius:4px}
-input,select{font:inherit;padding:6px 8px;border:1px solid #B9C6D2;border-radius:8px}
-button{font:600 14px system-ui,sans-serif;border:0;border-radius:8px;padding:7px 12px;background:#FFC20E;cursor:pointer}
-button.plain{background:#E7EDF3}
-form.inline{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
-.bar2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
-.err{background:#FDECEC;border:1px solid #F3B5B5;color:#8A1C1C;border-radius:8px;padding:8px 10px;margin:0 0 12px}
-.ok{background:#E6F5EC;border:1px solid #A8D9BB;border-radius:8px;padding:8px 10px;margin:0 0 12px}
-.mut{color:#5A6B78;font-size:13px}.void{color:#8A1C1C;text-decoration:line-through}
-.tag{display:inline-block;border-radius:10px;padding:0 8px;font-size:13px;background:#E7EDF3}
-.tag.pending{background:#FFF1C2}.tag.approved{background:#DDF3E6}.tag.rejected{background:#F7DCDC}
-.login{max-width:380px;margin:40px auto}.login label{display:block;margin:10px 0 4px}.login input{width:100%}
-''';
+/// `path?params` with `lang=am` kept.
+String _link(
+  String path,
+  String lang, [
+  Map<String, String> params = const {},
+]) {
+  final p = {...params, if (lang == 'am') 'lang': 'am'};
+  return p.isEmpty ? path : Uri(path: path, queryParameters: p).toString();
+}
 
 class OwnerWeb {
   OwnerWeb({
@@ -261,7 +318,14 @@ class OwnerWeb {
     required this.clock,
     required this.secureCookies,
     this.trustProxy = false,
-  }) : _loginLimit = RateLimiter(20, const Duration(minutes: 10), clock),
+    int iterations = passwordIterations,
+  }) : accounts = Accounts(
+         pool,
+         webAccounts,
+         roles: const ['owner', 'manager'],
+         iterations: iterations,
+       ),
+       _loginLimit = RateLimiter(20, const Duration(minutes: 10), clock),
        _codeLimit = RateLimiter(10, const Duration(minutes: 10), clock);
 
   final Pool<Object?> pool;
@@ -270,6 +334,7 @@ class OwnerWeb {
   final DateTime Function() clock;
   final bool secureCookies;
   final bool trustProxy;
+  final Accounts accounts;
   final RateLimiter _loginLimit;
   final RateLimiter _codeLimit;
 
@@ -299,13 +364,17 @@ class OwnerWeb {
     final token = cookieValue(req, sessionCookieName);
     final id = await web.accountFor(token);
     if (id == null) {
-      await redirect(
-        req.response,
-        '/owner/login${lang == 'am' ? '?lang=am' : ''}',
-      );
+      await redirect(req.response, _link('/owner/login', lang));
       return true;
     }
     final user = await webUser(pool, id, token!);
+    // A new or reset account chooses its own password first.
+    const firstAllowed = {'/owner/account', '/owner/logout', '/owner/theme'};
+    if (user.mustChange && !firstAllowed.contains(path)) {
+      if (post) throw const HttpError(403, 'Choose your own password first.');
+      await redirect(req.response, _link('/owner/account', lang));
+      return true;
+    }
     if (post) {
       final form = await readForm(req, 8 * 1024);
       if (!constantTimeEquals(
@@ -328,8 +397,18 @@ class OwnerWeb {
           );
           await redirect(req.response, '/owner/login');
           return true;
+        case '/owner/theme':
+          setTheme(req, form['theme'], secure: secureCookies);
+          await redirect(req.response, safeBack(form['back'], '/owner'));
+          return true;
         case '/owner/subscription':
           await _subscription(req, user, lang, code: form['code'] ?? '');
+          return true;
+        case '/owner/team':
+          await _team(req, user, lang, form: form);
+          return true;
+        case '/owner/account':
+          await _account(req, user, lang, form: form);
           return true;
       }
       throw const HttpError(404, 'Not found.');
@@ -344,6 +423,14 @@ class OwnerWeb {
         await _dashboard(req, user, lang, 'approvals');
       case '/owner/staff':
         await _dashboard(req, user, lang, 'staff');
+      case '/owner/menu':
+        await _menu(req, user, lang);
+      case '/owner/team':
+        await _team(req, user, lang);
+      case '/owner/account':
+        await _account(req, user, lang);
+      case '/owner/search':
+        await _search(req, user, lang);
       case '/owner/subscription':
         await _subscription(req, user, lang);
       default:
@@ -364,6 +451,87 @@ class OwnerWeb {
     }
   }
 
+  // ---------- frame ----------
+
+  List<NavGroup> _nav(WebUser user, String lang) {
+    NavItem item(String key, String path, String ic) =>
+        NavItem(key, _link(path, lang), _t(key, lang), ic);
+    return [
+      NavGroup(_t('gOverview', lang), [item('today', '/owner', 'dashboard')]),
+      if (user.money)
+        NavGroup(_t('gMoney', lang), [
+          item('payments', '/owner/payments', 'payments'),
+          item('approvals', '/owner/approvals', 'approvals'),
+        ]),
+      NavGroup(_t('gCafe', lang), [
+        item('staff', '/owner/staff', 'staff'),
+        item('menu', '/owner/menu', 'menu'),
+      ]),
+      NavGroup(_t('gAccount', lang), [
+        if (user.owner) item('team', '/owner/team', 'team'),
+        item('subscription', '/owner/subscription', 'subscription'),
+      ]),
+    ];
+  }
+
+  Future<void> _send(
+    HttpRequest req,
+    WebUser user,
+    String lang, {
+    required String active,
+    required String body,
+    String? title,
+    int status = 200,
+    String searchQuery = '',
+  }) {
+    final other = lang == 'am' ? 'en' : 'am';
+    final params = {...req.uri.queryParameters}..remove('lang');
+    final switchTo = Uri(
+      path: req.uri.path,
+      queryParameters: {...params, if (other == 'am') 'lang': 'am'},
+    ).toString();
+    String here() {
+      final s = req.uri.toString();
+      return s.length > 400 ? req.uri.path : s;
+    }
+
+    return sendPage(
+      req.response,
+      status,
+      frame(
+        lang: lang,
+        theme: themeOf(req),
+        title: title ?? _t(active, lang),
+        area: '/owner',
+        areaName: user.cafe,
+        nav: _nav(user, lang),
+        active: active,
+        body: body,
+        userName: user.name,
+        userRole: _t(user.role, lang),
+        csrf: user.csrf,
+        searchAction: '/owner/search',
+        searchQuery: searchQuery,
+        here: here(),
+        langSwitch:
+            '<a href="${esc(switchTo)}" lang="$other">${icon('globe', size: 18)}'
+            '${other == 'am' ? 'አማርኛ' : 'English'}</a>',
+        words: FrameWords(
+          search: _t('search', lang),
+          searchHint: _t('searchHint', lang),
+          profile: _t('profile', lang),
+          password: _t('changePassword', lang),
+          appearance: _t('appearance', lang),
+          light: _t('light', lang),
+          dark: _t('dark', lang),
+          system: _t('system', lang),
+          signOut: _t('signOut', lang),
+          menu: _t('menu', lang),
+        ),
+      ),
+    );
+  }
+
   // ---------- sign-in ----------
 
   Future<void> _loginPage(
@@ -371,23 +539,26 @@ class OwnerWeb {
     String lang, {
     String? error,
     int status = 200,
-  }) => sendHtml(
+    String login = '',
+  }) => sendPage(
     req.response,
     status,
-    _page(
-      lang,
-      _t('signInTitle', lang),
-      path: '/owner/login',
-      body:
-          '<div class="card login"><h2>${esc(_t('signInTitle', lang))}</h2>'
-          '${error == null ? '' : '<div class="err">${esc(error)}</div>'}'
-          '<form method="post" action="/owner/login${lang == 'am' ? '?lang=am' : ''}">'
-          '<label for="login">${esc(_t('login', lang))}</label>'
-          '<input id="login" name="login" autocomplete="username" required maxlength="200">'
-          '<label for="password">${esc(_t('password', lang))}</label>'
-          '<input id="password" name="password" type="password" '
-          'autocomplete="current-password" required maxlength="200">'
-          '<p><button>${esc(_t('signIn', lang))}</button></p></form></div>',
+    loginPage(
+      lang: lang,
+      theme: themeOf(req),
+      title: _t('signInTitle', lang),
+      subtitle: _t('signInSub', lang),
+      action: _link('/owner/login', lang),
+      loginLabel: _t('login', lang),
+      passwordLabel: _t('password', lang),
+      button: _t('signIn', lang),
+      error: error,
+      login: login,
+      extra:
+          '<p class="mut" style="text-align:center;margin:14px 0 0">'
+          '<a href="${esc(lang == 'am' ? '/owner/login' : '/owner/login?lang=am')}">'
+          '${lang == 'am' ? 'English' : 'አማርኛ'}</a> · '
+          '<a href="${esc(_link('/pay', lang))}">${esc(_t('payNow', lang))}</a></p>',
     ),
   );
 
@@ -408,7 +579,13 @@ class OwnerWeb {
     }
     final r = await web.attempt(login, password);
     if (r == null) {
-      return _loginPage(req, lang, error: loginRefused, status: 401);
+      return _loginPage(
+        req,
+        lang,
+        error: loginRefused,
+        status: 401,
+        login: login,
+      );
     }
     req.response.cookies.add(
       sessionCookie(
@@ -419,72 +596,13 @@ class OwnerWeb {
         maxAge: sessionLifetime,
       ),
     );
-    await redirect(req.response, '/owner${lang == 'am' ? '?lang=am' : ''}');
-  }
-
-  // ---------- pages ----------
-
-  String _page(
-    String lang,
-    String title, {
-    required String body,
-    required String path,
-    WebUser? user,
-    String active = '',
-    Map<String, String> keep = const {},
-  }) {
-    String link(String p, [Map<String, String> extra = const {}]) {
-      final params = {...keep, ...extra, if (lang == 'am') 'lang': 'am'};
-      return params.isEmpty
-          ? p
-          : Uri(path: p, queryParameters: params).toString();
-    }
-
-    String nav(String p, String key) =>
-        '<a href="${esc(link(p))}"${active == key ? ' class="on"' : ''}>'
-        '${esc(_t(key, lang))}</a>';
-    final other = lang == 'am' ? 'en' : 'am';
-    final switchLang = Uri(
-      path: path,
-      queryParameters: {...keep, if (other == 'am') 'lang': 'am'},
-    ).toString();
-    final header = StringBuffer('<header><b>Bula</b>');
-    if (user != null) {
-      header
-        ..write('<span>${esc(user.cafe)}</span>')
-        ..write(nav('/owner', 'today'))
-        ..write(nav('/owner/payments', 'payments'))
-        ..write(nav('/owner/approvals', 'approvals'))
-        ..write(nav('/owner/staff', 'staff'))
-        ..write(nav('/owner/subscription', 'subscription'));
-    }
-    header.write('<span class="sp"></span>');
-    header.write(
-      '<a class="lang" href="${esc(switchLang)}">'
-      '${other == 'am' ? 'አማርኛ' : 'English'}</a>',
+    await redirect(
+      req.response,
+      _link(r.mustChange ? '/owner/account' : '/owner', lang),
     );
-    if (user != null) {
-      header.write(
-        '<span>${esc(user.name)}</span>'
-        '<form class="inline" method="post" action="/owner/logout">'
-        '<input type="hidden" name="csrf" value="${user.csrf}">'
-        '<button class="plain">${esc(_t('signOut', lang))}</button></form>',
-      );
-    }
-    header.write('</header>');
-    return '<!DOCTYPE html><html lang="$lang"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<meta name="robots" content="noindex">'
-        '<title>${esc(title)} · Bula</title><style>$_css</style></head>'
-        '<body>$header<main>$body</main></body></html>';
   }
 
-  String _when(DateTime t, {bool date = false}) {
-    final s = t.toUtc().add(addisOffset).toIso8601String();
-    return date
-        ? s.substring(0, 16).replaceFirst('T', ' ')
-        : s.substring(11, 16);
-  }
+  // ---------- day pages ----------
 
   Future<void> _dashboard(
     HttpRequest req,
@@ -498,33 +616,24 @@ class OwnerWeb {
     final branch =
         branches.where((b) => b.id == q['branch']).firstOrNull ??
         branches.firstOrNull;
-    final keep = {
-      if (q['day'] != null) 'day': day.date,
-      if (q['branch'] != null && branch != null) 'branch': branch.id,
-    };
-    final title = _t(tab, lang);
     final path = tab == 'today' ? '/owner' : '/owner/$tab';
     if (branch == null) {
-      return sendHtml(
-        req.response,
-        200,
-        _page(
-          lang,
-          title,
-          path: path,
-          user: user,
-          active: tab,
-          body: '<div class="card">${esc(_t('neverSynced', lang))}</div>',
-        ),
+      return _send(
+        req,
+        user,
+        lang,
+        active: tab,
+        body: '<div class="card empty">${esc(_t('neverSynced', lang))}</div>',
       );
     }
-    final body = StringBuffer();
     if (tab != 'staff' && !user.money) {
-      body.write('<div class="err">${esc(_t('noMoney', lang))}</div>');
-      return sendHtml(
-        req.response,
-        403,
-        _page(lang, title, path: path, user: user, active: tab, body: '$body'),
+      return _send(
+        req,
+        user,
+        lang,
+        active: tab,
+        status: 403,
+        body: msg('err', _t('noMoney', lang)),
       );
     }
     final report = await cloudDayReport(
@@ -536,6 +645,7 @@ class OwnerWeb {
     );
     final last = await lastUpdate(pool, user.tenantId, branch.id);
     final isToday = day.date == addisDate(clock());
+    final body = StringBuffer();
 
     // Day and branch picker, plus how fresh the data is.
     String dayLink(int delta) {
@@ -545,23 +655,24 @@ class OwnerWeb {
         int.parse(m[2]!),
         int.parse(m[3]!) + delta,
       ).toIso8601String().substring(0, 10);
-      final params = {
+      return _link(path, lang, {
         'day': d,
-        if (keep['branch'] != null) 'branch': keep['branch']!,
-        if (lang == 'am') 'lang': 'am',
-      };
-      return Uri(path: path, queryParameters: params).toString();
+        if (q['branch'] != null) 'branch': branch.id,
+      });
     }
 
     if (tab != 'staff') {
       body.write(
-        '<div class="bar2"><a href="${esc(dayLink(-1))}">'
+        '<div class="daybar"><a class="btn plain" href="${esc(dayLink(-1))}">'
         '${esc(_t('prev', lang))}</a>'
         '<form class="inline" method="get" action="$path">'
-        '<input type="date" name="day" value="${day.date}">',
+        '<input type="date" name="day" value="${day.date}" '
+        'aria-label="${esc(_t('time', lang))}">',
       );
       if (branches.length > 1) {
-        body.write('<select name="branch" aria-label="${_t('branch', lang)}">');
+        body.write(
+          '<select name="branch" aria-label="${esc(_t('branch', lang))}">',
+        );
         for (final b in branches) {
           body.write(
             '<option value="${esc(b.id)}"${b.id == branch.id ? ' selected' : ''}>'
@@ -575,46 +686,28 @@ class OwnerWeb {
       }
       body.write(
         '<button class="plain">${esc(_t('show', lang))}</button></form>'
-        '${isToday ? '' : '<a href="${esc(dayLink(1))}">${esc(_t('next', lang))}</a>'}'
-        '<b>${esc(isToday ? _t('today', lang) : day.date)}</b></div>',
+        '${isToday ? '' : '<a class="btn plain" href="${esc(dayLink(1))}">${esc(_t('next', lang))}</a>'}'
+        '<b>${esc(isToday ? _t('today', lang) : fmtDate(day.from))}</b></div>',
       );
     }
     body.write(
-      '<p class="mut">${last == null ? esc(_t('neverSynced', lang)) : '${esc(_t('lastUpdate', lang))}: ${_when(last, date: true)}'}'
+      '<p class="mut">${last == null ? esc(_t('neverSynced', lang)) : '${esc(_t('lastUpdate', lang))}: ${fmtDateTime(last)}'}'
       '${branches.length > 1 ? ' · ${esc(branch.name)}' : ''}</p>',
     );
     switch (tab) {
       case 'today':
-        _today(body, report, lang, isToday, keep);
+        _today(body, report, lang, isToday);
       case 'payments':
-        _payments(body, report, lang);
+        _payments(body, report, lang, req.uri);
       case 'approvals':
-        _approvals(body, report, lang);
+        _approvals(body, report, lang, req.uri);
       case 'staff':
-        _staff(body, report, lang);
+        _staff(body, report, lang, req.uri);
     }
-    await sendHtml(
-      req.response,
-      200,
-      _page(
-        lang,
-        title,
-        path: path,
-        user: user,
-        active: tab,
-        keep: keep,
-        body: '$body',
-      ),
-    );
+    await _send(req, user, lang, active: tab, body: '$body');
   }
 
-  void _today(
-    StringBuffer b,
-    DayReport r,
-    String lang,
-    bool isToday,
-    Map<String, String> keep,
-  ) {
+  void _today(StringBuffer b, DayReport r, String lang, bool isToday) {
     String kpi(String key, String value, {bool warn = false}) =>
         '<div class="kpi${warn ? ' warn' : ''}"><span>${esc(_t(key, lang))}</span>'
         '<b>${esc(value)}</b></div>';
@@ -676,92 +769,477 @@ class OwnerWeb {
     final waiting = r.adjustments.where((a) => a.status == 'pending').toList();
     if (waiting.isNotEmpty) {
       b.write('<div class="card"><h3>${esc(_t('waiting', lang))}</h3>');
-      _adjustmentTable(b, waiting, lang);
+      for (final a in waiting) {
+        b.write(
+          '<p>${fmtDateTime(a.at)} · ${esc(a.table)} · ${esc(_t(a.kind, lang))} · '
+          '${birr(a.amountSantim)} · ${esc(a.reason)} <span class="mut">${esc(a.requestedBy)}</span></p>',
+        );
+      }
       b.write('<p class="mut">${esc(_t('readOnly', lang))}</p></div>');
     }
   }
 
-  void _payments(StringBuffer b, DayReport r, String lang) {
-    b.write('<div class="card">');
-    if (r.payments.isEmpty) {
-      b.write('<p class="mut">${esc(_t('none', lang))}</p></div>');
-      return;
-    }
+  void _payments(StringBuffer b, DayReport r, String lang, Uri uri) {
+    final cols = [
+      Col('time', _t('time', lang)),
+      Col('table', _t('table', lang)),
+      Col('method', _t('method', lang)),
+      Col('amount', _t('amount', lang), numeric: true),
+      Col('tip', _t('tip', lang), numeric: true),
+      Col('ref', _t('reference', lang)),
+      Col('by', _t('receivedBy', lang)),
+      Col('status', _t('status', lang)),
+    ];
+    final rows = [
+      for (final p in r.payments)
+        Row(
+          [
+            '${fmtTime(p.at)}${p.enteredLate ? ' <span class="mut">${esc(_t('late', lang))}</span>' : ''}',
+            esc(p.table),
+            esc(_t(p.method, lang)),
+            '<span${p.voided ? ' class="void"' : ''}>${birr(p.amountSantim)}</span>',
+            birr(p.tipSantim),
+            p.reference == null ? '' : '<code>${esc(p.reference)}</code>',
+            esc(p.receivedBy),
+            p.voided
+                ? '<span class="tag voided">${esc(_t('isVoided', lang))}</span>'
+                      '${p.voidReason == null ? '' : ' <span class="mut">${esc(p.voidReason!)}</span>'}'
+                : '<span class="tag ok">${esc(_t('recorded', lang))}</span>',
+          ],
+          {
+            'time': p.at,
+            'table': p.table,
+            'method': _t(p.method, lang),
+            'amount': p.amountSantim,
+            'tip': p.tipSantim,
+            'ref': p.reference,
+            'by': p.receivedBy,
+            'status': p.voided ? 1 : 0,
+          },
+        ),
+    ];
     b.write(
-      '<table><tr><th>${esc(_t('time', lang))}</th><th>${esc(_t('table', lang))}</th>'
-      '<th>${esc(_t('method', lang))}</th><th class="n">${esc(_t('amount', lang))}</th>'
-      '<th class="n">${esc(_t('tip', lang))}</th><th>${esc(_t('reference', lang))}</th>'
-      '<th>${esc(_t('receivedBy', lang))}</th><th>${esc(_t('status', lang))}</th></tr>',
-    );
-    for (final p in r.payments) {
-      final cls = p.voided ? ' class="void"' : '';
-      b.write(
-        '<tr><td>${_when(p.at)}${p.enteredLate ? ' <span class="mut">${esc(_t('late', lang))}</span>' : ''}</td>'
-        '<td>${esc(p.table)}</td><td>${esc(_t(p.method, lang))}</td>'
-        '<td class="n"><span$cls>${birr(p.amountSantim)}</span></td>'
-        '<td class="n">${birr(p.tipSantim)}</td>'
-        '<td>${esc(p.reference ?? '')}</td><td>${esc(p.receivedBy)}</td>'
-        '<td>${p.voided ? '${esc(_t('isVoided', lang))}${p.voidReason == null ? '' : ': ${esc(p.voidReason!)}'}' : esc(_t('recorded', lang))}</td></tr>',
-      );
-    }
-    b.write(
-      '<tr><th colspan="3">${esc(_t('sales', lang))}</th>'
-      '<th class="n">${birr(r.salesSantim)}</th><th class="n">${birr(r.tipsSantim)}</th>'
-      '<th colspan="3"></th></tr></table></div>',
+      '<div class="card">${dataTable(uri: uri, cols: cols, rows: rows, defaultSort: 'time', empty: _t('none', lang), id: 'payments', footer: rows.isEmpty ? '' : '<tfoot><tr><th colspan="3">${esc(_t('sales', lang))}</th>'
+                '<th class="n">${birr(r.salesSantim)}</th><th class="n">${birr(r.tipsSantim)}</th>'
+                '<th colspan="3"></th></tr></tfoot>')}</div>',
     );
   }
 
-  void _adjustmentTable(
-    StringBuffer b,
-    List<ReportAdjustment> list,
-    String lang,
-  ) {
+  void _approvals(StringBuffer b, DayReport r, String lang, Uri uri) {
+    final cols = [
+      Col('time', _t('time', lang)),
+      Col('table', _t('table', lang)),
+      Col('kind', _t('kind', lang)),
+      Col('amount', _t('amount', lang), numeric: true),
+      Col('reason', _t('reason', lang)),
+      Col('asked', _t('askedBy', lang)),
+      Col('status', _t('status', lang)),
+    ];
+    final rows = [
+      for (final a in r.adjustments)
+        Row(
+          [
+            fmtDateTime(a.at),
+            esc(a.table),
+            esc(_t(a.kind, lang)),
+            birr(a.amountSantim),
+            esc(a.reason),
+            esc(a.requestedBy),
+            '<span class="tag ${esc(a.status)}">${esc(_t(a.status, lang))}</span>'
+                '${a.decidedBy == null ? '' : ' <span class="mut">${esc(a.decidedBy!)}</span>'}',
+          ],
+          {
+            'time': a.at,
+            'table': a.table,
+            'kind': _t(a.kind, lang),
+            'amount': a.amountSantim,
+            'reason': a.reason,
+            'asked': a.requestedBy,
+            'status': _t(a.status, lang),
+          },
+        ),
+    ];
     b.write(
-      '<table><tr><th>${esc(_t('time', lang))}</th><th>${esc(_t('table', lang))}</th>'
-      '<th>${esc(_t('kind', lang))}</th><th class="n">${esc(_t('amount', lang))}</th>'
-      '<th>${esc(_t('reason', lang))}</th><th>${esc(_t('askedBy', lang))}</th>'
-      '<th>${esc(_t('status', lang))}</th></tr>',
+      '<div class="card">${dataTable(uri: uri, cols: cols, rows: rows, defaultSort: 'time', defaultDesc: true, empty: _t('noneWaiting', lang), id: 'approvals')}'
+      '<p class="mut">${esc(_t('readOnly', lang))}</p></div>',
     );
-    for (final a in list) {
-      b.write(
-        '<tr><td>${_when(a.at, date: true)}</td><td>${esc(a.table)}</td>'
-        '<td>${esc(_t(a.kind, lang))}</td><td class="n">${birr(a.amountSantim)}</td>'
-        '<td>${esc(a.reason)}</td><td>${esc(a.requestedBy)}</td>'
-        '<td><span class="tag ${esc(a.status)}">${esc(_t(a.status, lang))}</span>'
-        '${a.decidedBy == null ? '' : ' <span class="mut">${esc(a.decidedBy!)}</span>'}</td></tr>',
-      );
-    }
-    b.write('</table>');
   }
 
-  void _approvals(StringBuffer b, DayReport r, String lang) {
-    b.write('<div class="card">');
-    if (r.adjustments.isEmpty) {
-      b.write('<p class="mut">${esc(_t('noneWaiting', lang))}</p>');
-    } else {
-      _adjustmentTable(b, r.adjustments, lang);
-    }
-    b.write('<p class="mut">${esc(_t('readOnly', lang))}</p></div>');
+  void _staff(StringBuffer b, DayReport r, String lang, Uri uri) {
+    final cols = [
+      Col('name', _t('name', lang)),
+      Col('roles', _t('roles', lang)),
+      Col('status', _t('status', lang)),
+    ];
+    final rows = [
+      for (final s in r.staff)
+        Row(
+          [
+            '<b>${esc(s.name)}</b>',
+            [
+              for (final x in s.roles)
+                '<span class="tag">${esc(_t(x, lang))}</span>',
+            ].join(' '),
+            '<span class="tag ${s.active ? 'active' : 'off'}">'
+                '${esc(_t(s.active ? 'active' : 'inactive', lang))}</span>',
+          ],
+          {
+            'name': s.name,
+            'roles': s.roles.map((x) => _t(x, lang)).join(', '),
+            'status': s.active ? 0 : 1,
+          },
+        ),
+    ];
+    b.write(
+      '<div class="card">${dataTable(uri: uri, cols: cols, rows: rows, defaultSort: 'name', empty: _t('none', lang), id: 'staff')}</div>',
+    );
   }
 
-  void _staff(StringBuffer b, DayReport r, String lang) {
-    b.write('<div class="card">');
-    if (r.staff.isEmpty) {
-      b.write('<p class="mut">${esc(_t('none', lang))}</p></div>');
-      return;
-    }
-    b.write(
-      '<table><tr><th>${esc(_t('name', lang))}</th><th>${esc(_t('roles', lang))}</th>'
-      '<th>${esc(_t('status', lang))}</th></tr>',
-    );
-    for (final s in r.staff) {
-      b.write(
-        '<tr><td>${esc(s.name)}</td>'
-        '<td>${esc(s.roles.map((x) => _t(x, lang)).join(', '))}</td>'
-        '<td>${esc(_t(s.active ? 'active' : 'inactive', lang))}</td></tr>',
+  // ---------- menu ----------
+
+  Future<void> _menu(HttpRequest req, WebUser user, String lang) async {
+    final q = req.uri.queryParameters;
+    final branches = await branchesOf(pool, user.tenantId);
+    final branch =
+        branches.where((b) => b.id == q['branch']).firstOrNull ??
+        branches.firstOrNull;
+    if (branch == null) {
+      return _send(
+        req,
+        user,
+        lang,
+        active: 'menu',
+        body: '<div class="card empty">${esc(_t('neverSynced', lang))}</div>',
       );
     }
-    b.write('</table></div>');
+    final items = await inTenant(
+      pool,
+      user.tenantId,
+      (tx) => rows(
+        tx,
+        'SELECT i.name_en, i.name_am, i.price_santim, i.available, '
+        'c.name_en AS cat_en, c.name_am AS cat_am, c.sort AS cat_sort, i.sort '
+        'FROM menu_item i LEFT JOIN menu_category c '
+        'ON c.tenant_id = i.tenant_id AND c.id = i.category_id '
+        r'WHERE i.branch_id = $1 ORDER BY c.sort, i.sort, i.name_en',
+        [branch.id],
+      ),
+    );
+    String named(Object? en, Object? am) =>
+        lang == 'am' && '${am ?? ''}'.isNotEmpty ? '$am' : '${en ?? ''}';
+    final cols = [
+      Col('item', _t('item', lang)),
+      Col('cat', _t('category', lang)),
+      Col('price', _t('price', lang), numeric: true),
+      Col('status', _t('status', lang)),
+    ];
+    final list = [
+      for (final i in items)
+        Row(
+          [
+            '<b>${esc(named(i['name_en'], i['name_am']))}</b>'
+                '<div class="mut">${esc(lang == 'am' ? i['name_en'] : i['name_am'])}</div>',
+            esc(named(i['cat_en'], i['cat_am'])),
+            birr(i['price_santim']! as int),
+            i['available'] == true
+                ? '<span class="tag active">${esc(_t('available', lang))}</span>'
+                : '<span class="tag off">${esc(_t('soldOut', lang))}</span>',
+          ],
+          {
+            'item': named(i['name_en'], i['name_am']),
+            'cat': named(i['cat_en'], i['cat_am']),
+            'price': i['price_santim'],
+            'status': i['available'] == true ? 0 : 1,
+          },
+        ),
+    ];
+    final b = StringBuffer();
+    if (branches.length > 1) {
+      b.write(
+        '<form class="daybar" method="get" action="/owner/menu">'
+        '<select name="branch" aria-label="${esc(_t('branch', lang))}">'
+        '${[for (final x in branches) '<option value="${esc(x.id)}"${x.id == branch.id ? ' selected' : ''}>${esc(x.name)}</option>'].join()}'
+        '</select>${lang == 'am' ? '<input type="hidden" name="lang" value="am">' : ''}'
+        '<button class="plain">${esc(_t('show', lang))}</button></form>',
+      );
+    }
+    b.write(
+      '<div class="card">${dataTable(uri: req.uri, cols: cols, rows: list, empty: _t('none', lang), id: 'menu', pageSize: 50)}'
+      '<p class="mut">${esc(_t('menuHelp', lang))}</p></div>',
+    );
+    await _send(req, user, lang, active: 'menu', body: '$b');
+  }
+
+  // ---------- team and account ----------
+
+  List<RoleInfo> _roles(String lang) => [
+    RoleInfo('owner', _t('owner', lang), _t('ownerWhat', lang)),
+    RoleInfo('manager', _t('manager', lang), _t('managerWhat', lang)),
+  ];
+
+  Future<void> _team(
+    HttpRequest req,
+    WebUser user,
+    String lang, {
+    Map<String, String>? form,
+  }) async {
+    if (!user.owner) {
+      return _send(
+        req,
+        user,
+        lang,
+        active: 'team',
+        status: 403,
+        body: msg('err', _t('ownerOnlyTeam', lang)),
+      );
+    }
+    final result = form == null
+        ? null
+        : await teamAction(
+            accounts,
+            form,
+            lang: lang,
+            meId: user.id,
+            by: user.name,
+            tenantId: user.tenantId,
+          );
+    final staff = await inTenant(
+      pool,
+      user.tenantId,
+      (tx) => rows(
+        tx,
+        'SELECT id, name FROM staff_member WHERE active ORDER BY name',
+      ),
+    );
+    await _send(
+      req,
+      user,
+      lang,
+      active: 'team',
+      status: result?.status == 201 ? 200 : (result?.status ?? 200),
+      body: teamBody(
+        uri: req.uri,
+        lang: lang,
+        action: _link('/owner/team', lang),
+        csrf: user.csrf,
+        list: await accounts.list(tenantId: user.tenantId),
+        meId: user.id,
+        roles: _roles(lang),
+        canManage: true,
+        staff: [
+          for (final s in staff) (s['id']! as String, s['name']! as String),
+        ],
+        result: result,
+      ),
+    );
+  }
+
+  Future<void> _account(
+    HttpRequest req,
+    WebUser user,
+    String lang, {
+    Map<String, String>? form,
+  }) async {
+    final result = form == null
+        ? null
+        : await accountAction(
+            accounts,
+            form,
+            lang: lang,
+            meId: user.id,
+            session: user.token,
+            tenantId: user.tenantId,
+          );
+    final me = (await accounts.get(user.id, tenantId: user.tenantId))!;
+    await _send(
+      req,
+      user,
+      lang,
+      active: 'account',
+      status: result?.status ?? 200,
+      body: accountBody(
+        lang: lang,
+        action: _link('/owner/account', lang),
+        csrf: user.csrf,
+        me: me,
+        roleLabel: _t(me.role, lang),
+        result: result,
+      ),
+    );
+  }
+
+  // ---------- search ----------
+
+  Future<void> _search(HttpRequest req, WebUser user, String lang) async {
+    final raw = (req.uri.queryParameters['q'] ?? '').trim();
+    final q = raw.length > 80 ? raw.substring(0, 80) : raw;
+    final b = StringBuffer();
+    if (q.length < 2) {
+      b.write('<div class="card empty">${esc(_t('searchShort', lang))}</div>');
+      return _send(req, user, lang, active: 'search', body: '$b');
+    }
+    final like = likeAnywhere(q);
+    final santim = amountToSantim('$q birr');
+    final number = int.tryParse(q);
+    final groups = <(String, String, List<String>)>[];
+
+    // Pages whose name matches.
+    final pages = [
+      for (final g in _nav(user, lang))
+        for (final i in g.items)
+          if (i.label.toLowerCase().contains(q.toLowerCase()))
+            '<a href="${esc(i.href)}">${highlight(i.label, q)}</a>',
+    ];
+    if (pages.isNotEmpty) groups.add((_t('pages', lang), 'dashboard', pages));
+
+    await inTenant(pool, user.tenantId, (tx) async {
+      final staff = await rows(
+        tx,
+        'SELECT name, active FROM staff_member WHERE name ILIKE \$1 '
+        'ORDER BY name LIMIT 20',
+        [like],
+      );
+      if (staff.isNotEmpty) {
+        groups.add((
+          _t('staff', lang),
+          'staff',
+          [
+            for (final s in staff)
+              '<a href="${esc(_link('/owner/staff', lang))}">${highlight('${s['name']}', q)}</a> '
+                  '<span class="tag ${s['active'] == true ? 'active' : 'off'}">'
+                  '${esc(_t(s['active'] == true ? 'active' : 'inactive', lang))}</span>',
+          ],
+        ));
+      }
+      if (user.money) {
+        final pays = await rows(
+          tx,
+          'SELECT p.method, p.amount_santim, p.reference, p.received_at, '
+          'p.status, p.branch_id, d.label FROM payment p '
+          'JOIN visit v ON v.tenant_id = p.tenant_id AND v.id = p.visit_id '
+          'JOIN dining_table d ON d.tenant_id = v.tenant_id AND d.id = v.table_id '
+          r'WHERE p.reference ILIKE $1 OR p.amount_santim = $2::bigint '
+          'ORDER BY p.received_at DESC LIMIT 20',
+          [like, santim],
+        );
+        if (pays.isNotEmpty) {
+          groups.add((
+            _t('payments', lang),
+            'payments',
+            [
+              for (final p in pays)
+                '<a href="${esc(_link('/owner/payments', lang, {'day': addisDate(p['received_at']! as DateTime), 'branch': '${p['branch_id']}'}))}">'
+                    '${birr(p['amount_santim']! as int)} ${esc(_t('birr', lang))} · '
+                    '${esc(_t('${p['method']}', lang))}'
+                    '${p['reference'] == null ? '' : ' · <code>${highlight('${p['reference']}', q)}</code>'}</a> '
+                    '<span class="mut">${fmtDateTime(p['received_at']! as DateTime)} · '
+                    '${esc(p['label'])}${p['status'] == 'voided' ? ' · ${esc(_t('isVoided', lang))}' : ''}</span>',
+            ],
+          ));
+        }
+        if (number != null && number > 0) {
+          final orders = await rows(
+            tx,
+            'SELECT o.number, o.placed_at, o.status, o.total_santim, '
+            'o.branch_id FROM customer_order o WHERE o.number = \$1::bigint '
+            'ORDER BY o.placed_at DESC LIMIT 20',
+            [number],
+          );
+          if (orders.isNotEmpty) {
+            groups.add((
+              _t('orders', lang),
+              'menu',
+              [
+                for (final o in orders)
+                  '<a href="${esc(_link('/owner', lang, {'day': addisDate(o['placed_at']! as DateTime), 'branch': '${o['branch_id']}'}))}">'
+                      '${esc(_t('order', lang))} #${o['number']}</a> '
+                      '<span class="mut">${fmtDateTime(o['placed_at']! as DateTime)} · '
+                      '${birr(o['total_santim']! as int)} ${esc(_t('birr', lang))} · ${esc(o['status'])}</span>',
+              ],
+            ));
+          }
+        }
+      }
+      final tables = await rows(
+        tx,
+        'SELECT label, area, seats FROM dining_table '
+        r'WHERE label ILIKE $1 OR area ILIKE $1 ORDER BY label LIMIT 20',
+        [like],
+      );
+      if (tables.isNotEmpty) {
+        groups.add((
+          _t('tables', lang),
+          'tables',
+          [
+            for (final t in tables)
+              '<a href="${esc(_link('/owner', lang))}">${highlight('${t['label']}', q)}</a> '
+                  '<span class="mut">${highlight('${t['area']}', q)} · ${t['seats']} ${esc(_t('seats', lang))}</span>',
+          ],
+        ));
+      }
+      final menu = await rows(
+        tx,
+        'SELECT name_en, name_am, price_santim, branch_id FROM menu_item '
+        r'WHERE name_en ILIKE $1 OR name_am ILIKE $1 ORDER BY name_en LIMIT 20',
+        [like],
+      );
+      if (menu.isNotEmpty) {
+        groups.add((
+          _t('menu', lang),
+          'menu',
+          [
+            for (final m in menu)
+              '<a href="${esc(_link('/owner/menu', lang, {'branch': '${m['branch_id']}'}))}">'
+                  '${highlight('${m['name_en']}', q)}</a> '
+                  '<span class="mut">${highlight('${m['name_am']}', q)} · '
+                  '${birr(m['price_santim']! as int)} ${esc(_t('birr', lang))}</span>',
+          ],
+        ));
+      }
+    });
+    if (user.owner) {
+      final team = (await accounts.list(tenantId: user.tenantId)).where(
+        (a) =>
+            a.name.toLowerCase().contains(q.toLowerCase()) ||
+            a.login.contains(q.toLowerCase()),
+      );
+      if (team.isNotEmpty) {
+        groups.add((
+          _t('team', lang),
+          'team',
+          [
+            for (final a in team)
+              '<a href="${esc(_link('/owner/team', lang))}">${highlight(a.name, q)}</a> '
+                  '<span class="mut">${highlight(a.login, q)} · ${esc(_t(a.role, lang))}</span>',
+          ],
+        ));
+      }
+    }
+    final total = groups.fold<int>(0, (n, g) => n + g.$3.length);
+    b.write(
+      '<p class="mut">$total ${esc(_t(total == 1 ? 'result' : 'results', lang))} “${esc(q)}”</p>',
+    );
+    if (groups.isEmpty) {
+      b.write('<div class="card empty">${esc(_t('nothingFound', lang))}</div>');
+    }
+    b.write('<div class="hits">');
+    for (final (label, ic, items) in groups) {
+      b.write(
+        '<div class="card"><h3>${icon(ic, size: 18)}${esc(label)} '
+        '<span class="mut">(${items.length})</span></h3><ul>'
+        '${[for (final i in items) '<li>$i</li>'].join()}</ul></div>',
+      );
+    }
+    b.write('</div>');
+    await _send(
+      req,
+      user,
+      lang,
+      active: 'search',
+      title: '${_t('search', lang)}: $q',
+      searchQuery: q,
+      body: '$b',
+    );
   }
 
   // ---------- subscription ----------
@@ -787,42 +1265,40 @@ class OwnerWeb {
           error = codeRefused;
           status = 400;
         } else {
-          message = '${_t('codeAdded', lang)} ${addisDate(until)}.';
+          message = '${_t('codeAdded', lang)} ${fmtDate(until)}.';
         }
       }
     }
     final until = await subs.paidUntil(user.tenantId);
-    final b = StringBuffer('<div class="card">');
-    if (message != null) b.write('<div class="ok">${esc(message)}</div>');
-    if (error != null) b.write('<div class="err">${esc(error)}</div>');
+    final now = clock();
+    final b = StringBuffer();
+    if (message != null) b.write(msg('ok', message));
+    if (error != null) b.write(msg('err', error));
+    final daysLeft = until?.difference(now).inDays;
     b.write(
-      '<p>${esc(_t('paidUntil', lang))}: <b>'
-      '${until == null ? esc(_t('notPaid', lang)) : addisDate(until)}</b></p>',
+      '<div class="kpis"><div class="kpi${daysLeft == null || daysLeft < 7 ? ' warn' : ''}">'
+      '<span>${esc(_t('paidUntil', lang))}</span>'
+      '<b>${until == null ? esc(_t('notPaid', lang)) : fmtDate(until)}</b></div></div>',
     );
     if (user.owner) {
       b.write(
-        '<h3>${esc(_t('enterCode', lang))}</h3>'
-        '<form class="inline" method="post" action="/owner/subscription${lang == 'am' ? '?lang=am' : ''}">'
+        '<div class="card"><h3>${esc(_t('enterCode', lang))}</h3>'
+        '<form class="inline" method="post" action="${esc(_link('/owner/subscription', lang))}">'
         '<input type="hidden" name="csrf" value="${user.csrf}">'
         '<input name="code" placeholder="BU-XXXX-XXXX-XXXX" maxlength="40" '
         'autocomplete="off" required aria-label="${esc(_t('enterCode', lang))}">'
-        '<button>${esc(_t('add', lang))}</button></form>'
+        '<button class="blue">${esc(_t('add', lang))}</button></form>'
         '<p class="mut">${esc(_t('codeHelp', lang))} '
-        '<a href="/pay${lang == 'am' ? '?lang=am' : ''}">${esc(_t('payNow', lang))}</a></p>',
+        '<a href="${esc(_link('/pay', lang))}">${esc(_t('payNow', lang))}</a></p></div>',
       );
     }
-    b.write('</div>');
-    await sendHtml(
-      req.response,
-      status,
-      _page(
-        lang,
-        _t('subscription', lang),
-        path: '/owner/subscription',
-        user: user,
-        active: 'subscription',
-        body: '$b',
-      ),
+    await _send(
+      req,
+      user,
+      lang,
+      active: 'subscription',
+      status: status,
+      body: '$b',
     );
   }
 }

@@ -54,9 +54,22 @@ the SHA-256 of each. A transaction number can be used once.
 
 ### Owner dashboard (`/owner`, W3)
 
-Server-rendered, no scripts, English and Amharic (`lang=am`, draft). Signs
-in with the same accounts and cookie as `/api/auth/login`, and counts the
-same tries.
+Server-rendered, English and Amharic (`lang=am`, draft). Signs in with
+the same accounts and cookie as `/api/auth/login`, and counts the same
+tries.
+
+**Layout** (`lib/src/web_ui.dart`, shared with `/admin`): a full-height blue
+sidebar in the Guangut colours with groups and icons, whose list scrolls on
+its own; a top bar with the page title and the search box; the account menu
+(profile, change password, appearance light / dark / device, language, sign
+out). On phones the sidebar slides in from the ☰ button. Every table sorts
+by any column (`?sort=&dir=`) and comes in pages of 25 (`?page=`), keeping
+the page's other parameters. Dates read `21 Dec 2026, 14:05`, Addis time.
+
+**Script (D-37).** Everything works without JavaScript. `/assets/bula.js`
+(one small same-site file, `script-src 'self'`, nothing inline) only adds:
+Ctrl+K or `/` to search, show / hide password, a filter box for the rows on
+screen, "are you sure?" before deleting or resetting, and copy buttons.
 
 | Page | Shows |
 |---|---|
@@ -64,6 +77,10 @@ same tries.
 | `/owner/payments` | the day's payments: time, table, method, amount, tip, transaction number, who received it, voided and why |
 | `/owner/approvals` | discounts and item removals waiting (any day) and the ones decided that day. Read-only: decisions are made on the hub |
 | `/owner/staff` | names, roles, active |
+| `/owner/menu` | items, category, price, available (read-only: the menu is changed on the hub) |
+| `/owner/team` | owner only: who may sign in here, their role, last sign-in; add a person, change a role, reset a password, turn off, delete |
+| `/owner/account` | your name and password |
+| `/owner/search?q=` | staff, payments (transaction number or amount, any day), orders (number), tables, menu items, team accounts and pages |
 | `/owner/subscription` | paid until; the owner enters an activation code here |
 
 Every page shows when the café's hub last sent data. Pick another day
@@ -77,7 +94,19 @@ the synced copies (`sync_entity`) the day needs and runs the same function.
 
 **Who sees what.** The owner sees everything. A manager sees sales and
 payments only if the owner gave them "view financial reports" on the hub;
-otherwise only the staff list. Only the owner can enter a code.
+otherwise staff and menu; search leaves payments and orders out for them.
+Only the owner can enter a code or manage the team.
+
+**Accounts (`lib/src/accounts.dart`).** A person added from the team page
+gets a temporary password (12 characters, no 0/O/1/I/L), shown once to
+whoever made it. At the first sign-in they can open only their account page
+until they choose their own password; `/api/me` says so in
+`must_change_password`. Resetting a password does the same and signs the
+person out everywhere; turning an account off signs it out too. Nobody
+changes, turns off or deletes their own account on the team page, so a café
+always keeps the owner who manages it. Café accounts are changed only inside
+their own café: `web_account` has row-level security for adding, changing
+and deleting (migration `cloud_0003_accounts`).
 
 ### Operator pages (`/admin`)
 
@@ -94,6 +123,13 @@ and see the receiver number masked.
   number, not Weraje Ale's), the age limit, the plans and their prices.
 - Delete requests: mark done or dismissed. Then the contact is masked and
   the reason removed; closed requests are deleted after 90 days.
+- Cafés: each café, its status, paid until, owners, number of accounts and
+  last sync.
+- Team: operator accounts, the same as the owner's team page (admins
+  manage, viewers look). Account: your name and password.
+- Search: cafés (name or id), café accounts, subscription payments
+  (transaction number), codes (ref, note, café), delete requests and
+  operators.
 
 Answers are JSON. Requests with a body must be `Content-Type:
 application/json`; this also blocks cross-site form posts.
@@ -124,8 +160,10 @@ application/json`; this also blocks cross-site form posts.
   amounts or client addresses.
 - **Pasted SMS.** Only the transaction number is taken from it. The SMS,
   the payer's name and the balance are never stored or logged.
-- **Pages** are sent with a Content-Security-Policy that allows no scripts.
-- **Owner forms** (sign-in, sign-out, code) need the session's form token
+- **Pages.** Public pages are sent with a Content-Security-Policy that
+  allows no scripts; the signed-in pages allow only `/assets/bula.js` from
+  this site (D-37), nothing inline, and no connections.
+- **Owner forms** (sign-in, sign-out, code, team, account, appearance) need the session's form token
   and are refused when the browser says they come from another site
   (`Origin`). The owner pages use `Referrer-Policy: same-origin`, because
   with `no-referrer` browsers send `Origin: null` for the page's own forms.
@@ -158,7 +196,10 @@ At start, as the owner role, the server applies whatever is missing:
    `web_session` and `hub_credential`;
 3. `cloud_0002_subscriptions` (W2): operator accounts and sessions,
    settings, plans, payments, activation codes, paid-until per café and
-   deletion requests.
+   deletion requests;
+4. `cloud_0003_accounts`: must-change-password, last sign-in and who added
+   the account, on both account tables; row-level security on `web_account`
+   for adding, changing and deleting (reading stays open, for sign-in).
 
 Each migration is recorded with its SHA-256. If an applied one later has
 different text, the server stops: write a new migration instead of

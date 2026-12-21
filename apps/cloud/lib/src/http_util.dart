@@ -141,5 +141,13 @@ String clientAddress(HttpRequest req, {bool trustProxy = false}) {
   return req.connectionInfo?.remoteAddress.address ?? '?';
 }
 
-/// HTML-escapes text for element content and quoted attributes.
-String esc(Object? v) => const HtmlEscape().convert('${v ?? ''}');
+/// HTML-escapes text for element content and quoted attributes: `&`, `<`,
+/// `>`, `"` and `'`. Slashes stay as they are, so links read normally.
+String esc(Object? v) => const HtmlEscape(_escapeMode).convert('${v ?? ''}');
+
+const _escapeMode = HtmlEscapeMode(
+  name: 'bula',
+  escapeLtGt: true,
+  escapeQuot: true,
+  escapeApos: true,
+);

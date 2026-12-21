@@ -9,6 +9,7 @@ import '../domain/models.dart';
 import '../widgets/common.dart';
 import '../widgets/dish_card.dart';
 import '../widgets/food_art.dart';
+import '../widgets/staff_invite.dart';
 import 'owner_dashboard_screen.dart';
 import 'waiter_screen.dart' show tableColor, tableStatusLabel;
 
@@ -488,6 +489,26 @@ class _StaffAdmin extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 14, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${context.repo.staff.length} · ${context.t('staffNav')}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              FilledButton.icon(
+                key: const Key('add-staff'),
+                onPressed: () => showAddStaff(context),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                label: Text(context.t('addStaff')),
+              ),
+            ],
+          ),
+        ),
+        const Divider(),
         for (final s in context.repo.staff) ...[
           ListTile(
             contentPadding: const EdgeInsets.symmetric(
@@ -505,15 +526,13 @@ class _StaffAdmin extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Pill(context.t('onShift'), color: BulaColors.green),
-                IconButton(
-                  tooltip: 'PIN',
-                  onPressed: () => showToast(
-                    context,
-                    'PIN · ${context.b(s.name)}',
-                    icon: Icons.pin_rounded,
+                if (s.role != StaffRole.owner)
+                  IconButton(
+                    tooltip: context.t('resetPin'),
+                    onPressed: () =>
+                        showAddStaff(context, forName: context.b(s.name)),
+                    icon: const Icon(Icons.pin_rounded),
                   ),
-                  icon: const Icon(Icons.pin_rounded),
-                ),
               ],
             ),
           ),

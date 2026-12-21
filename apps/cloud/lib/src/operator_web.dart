@@ -1,22 +1,28 @@
 /// The Guangut operators' admin pages (`/admin`, W2): subscription payments
-/// (approve, reject, check again), activation codes, plans and the company
-/// telebirr receiver, and account deletion requests.
+/// (approve, reject, check again), activation codes, cafés, plans and the
+/// company telebirr receiver, account deletion requests, the operator team
+/// and a search over all of it.
 ///
-/// Server-rendered HTML, no scripts. Every form carries a token derived
-/// from the session (on top of SameSite=Strict cookies). Viewers can look
-/// but not change, and see the receiver number masked.
+/// Server-rendered HTML in the shared frame (web_ui.dart): every page works
+/// without JavaScript (D-36); `/assets/bula.js` only adds shortcuts (D-37).
+/// Every form carries a token derived from the session (on top of
+/// SameSite=Strict cookies). Viewers can look but not change, and see the
+/// receiver number masked.
 library;
 
 import 'dart:io';
 
 import 'package:postgres/postgres.dart';
 
+import 'account_pages.dart';
+import 'accounts.dart';
 import 'db.dart';
 import 'http_util.dart';
 import 'passwords.dart';
 import 'sign_in.dart';
 import 'subscriptions.dart';
 import 'telebirr.dart';
+import 'web_ui.dart';
 
 const operatorCookie = 'bula_op';
 
@@ -24,63 +30,25 @@ String csrfFor(String sessionToken) =>
     hashToken('csrf|$sessionToken').substring(0, 32);
 
 class _Op {
-  const _Op(this.id, this.name, this.role, this.token);
+  const _Op(this.id, this.name, this.role, this.token, this.mustChange);
   final String id;
   final String name;
   final String role;
   final String token;
+  final bool mustChange;
   bool get admin => role == 'admin';
   String get csrf => csrfFor(token);
 }
 
-const _css = '''
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,"Segoe UI",Roboto,"Noto Sans Ethiopic",sans-serif;color:#14212B;background:#F4F7FA}
-header{background:#0B5FA5;color:#fff;padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-header a{color:#fff;text-decoration:none}header a.on{border-bottom:3px solid #FFC20E}header .sp{flex:1}
-main{padding:16px;max-width:1200px;margin:0 auto}
-.card{background:#fff;border:1px solid #DCE3EA;border-radius:12px;padding:16px;margin:0 0 14px}
-table{border-collapse:collapse;width:100%;background:#fff}td,th{padding:7px 8px;border-bottom:1px solid #DCE3EA;text-align:left;vertical-align:top}
-input,select,textarea{font:inherit;padding:6px 8px;border:1px solid #B9C6D2;border-radius:8px}
-button{font:600 14px system-ui,sans-serif;border:0;border-radius:8px;padding:7px 12px;background:#FFC20E;cursor:pointer}
-button.no{background:#F3D2D2}button.plain{background:#E7EDF3}
-form.inline{display:inline-flex;gap:6px;align-items:center;margin:2px 6px 2px 0}
-.err{background:#FDECEC;border:1px solid #F3B5B5;color:#8A1C1C;border-radius:8px;padding:8px 10px;margin:0 0 12px}
-.ok{background:#E6F5EC;border:1px solid #A8D9BB;border-radius:8px;padding:8px 10px;margin:0 0 12px}
-.code{font:700 24px ui-monospace,Consolas,monospace}.mut{color:#5A6B78;font-size:13px}
-.tabs a{margin-right:12px}
-''';
-
-String _page(String title, String body, {_Op? op, String active = ''}) {
-  String nav(String href, String label, String key) =>
-      '<a href="$href"${active == key ? ' class="on"' : ''}>$label</a>';
-  final header = op == null
-      ? '<header><b>Bula operators</b></header>'
-      : '<header><b>Bula operators</b>'
-            '${nav('/admin/payments', 'Payments', 'payments')}'
-            '${nav('/admin/codes', 'Codes', 'codes')}'
-            '${nav('/admin/settings', 'Plans & receiver', 'settings')}'
-            '${nav('/admin/deletions', 'Delete requests', 'deletions')}'
-            '<span class="sp"></span><span>${esc(op.name)} (${esc(op.role)})</span>'
-            '<form class="inline" method="post" action="/admin/logout">'
-            '<input type="hidden" name="csrf" value="${op.csrf}">'
-            '<button class="plain">Sign out</button></form></header>';
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-      '<meta name="viewport" content="width=device-width, initial-scale=1">'
-      '<meta name="robots" content="noindex">'
-      '<title>${esc(title)} · Bula operators</title><style>$_css</style></head>'
-      '<body>$header<main>$body</main></body></html>';
-}
-
-String _when(Object? t) => t is DateTime
-    ? t
-          .toUtc()
-          .add(const Duration(hours: 3))
-          .toIso8601String()
-          .substring(0, 16)
-          .replaceFirst('T', ' ')
-    : '';
-
 String _money(Object? s) => s is int ? formatSantim(s) : '';
+String _dt(Object? t) => t is DateTime ? fmtDateTime(t) : '';
+
+const _statusWords = {
+  'flagged': 'Needs a person',
+  'waiting': 'Checking',
+  'verified': 'Paid',
+  'rejected': 'Rejected',
+};
 
 class OperatorWeb {
   OperatorWeb({
@@ -89,7 +57,14 @@ class OperatorWeb {
     required this.clock,
     required this.secureCookies,
     this.trustProxy = false,
+    int iterations = passwordIterations,
   }) : signIn = SignIn(pool, operatorAccounts, clock),
+       accounts = Accounts(
+         pool,
+         operatorAccounts,
+         roles: const ['admin', 'viewer'],
+         iterations: iterations,
+       ),
        _limit = RateLimiter(20, const Duration(minutes: 10), clock);
 
   final Pool<Object?> pool;
@@ -98,6 +73,7 @@ class OperatorWeb {
   final bool secureCookies;
   final bool trustProxy;
   final SignIn signIn;
+  final Accounts accounts;
   final RateLimiter _limit;
 
   Future<bool> handle(HttpRequest req) async {
@@ -115,6 +91,12 @@ class OperatorWeb {
       await redirect(req.response, '/admin/login');
       return true;
     }
+    const firstAllowed = {'/admin/account', '/admin/logout', '/admin/theme'};
+    if (op.mustChange && !firstAllowed.contains(path)) {
+      if (post) throw const HttpError(403, 'Choose your own password first.');
+      await redirect(req.response, '/admin/account');
+      return true;
+    }
     Map<String, String> form = const {};
     if (post) {
       form = await readForm(req, 16 * 1024);
@@ -124,19 +106,27 @@ class OperatorWeb {
       )) {
         throw const HttpError(403, 'The form expired. Reload the page.');
       }
-      if (path == '/admin/logout') {
-        await signIn.end(op.token);
-        req.response.cookies.add(
-          sessionCookie(
-            operatorCookie,
-            '',
-            secure: secureCookies,
-            path: '/admin',
-            maxAge: Duration.zero,
-          ),
-        );
-        await redirect(req.response, '/admin/login');
-        return true;
+      switch (path) {
+        case '/admin/logout':
+          await signIn.end(op.token);
+          req.response.cookies.add(
+            sessionCookie(
+              operatorCookie,
+              '',
+              secure: secureCookies,
+              path: '/admin',
+              maxAge: Duration.zero,
+            ),
+          );
+          await redirect(req.response, '/admin/login');
+          return true;
+        case '/admin/theme':
+          setTheme(req, form['theme'], secure: secureCookies);
+          await redirect(req.response, safeBack(form['back'], '/admin'));
+          return true;
+        case '/admin/account':
+          await _account(req, op, form: form);
+          return true;
       }
       if (!op.admin) {
         throw const HttpError(403, 'Viewers cannot change anything.');
@@ -164,6 +154,8 @@ class OperatorWeb {
         case ('POST', ['admin', 'codes', final ref, 'cancel']):
           await subs.cancelCode(ref);
           await redirect(req.response, '/admin/codes');
+        case ('GET', ['admin', 'cafes']):
+          await _cafes(req, op);
         case ('GET', ['admin', 'settings']):
           await _settings(req, op);
         case ('POST', ['admin', 'settings']):
@@ -194,23 +186,31 @@ class OperatorWeb {
             by: op.name,
           );
           await redirect(req.response, '/admin/deletions');
+        case ('GET', ['admin', 'team']):
+          await _team(req, op);
+        case ('POST', ['admin', 'team']):
+          await _team(req, op, form: form);
+        case ('GET', ['admin', 'account']):
+          await _account(req, op);
+        case ('GET', ['admin', 'search']):
+          await _search(req, op);
         default:
           throw const HttpError(404, 'Not found.');
       }
     } on ArgumentError catch (e) {
       final back = switch (seg.length > 1 ? seg[1] : '') {
-        'codes' => '/admin/codes',
-        'settings' || 'plans' => '/admin/settings',
-        _ => '/admin/payments',
+        'codes' => 'codes',
+        'settings' || 'plans' => 'settings',
+        _ => 'payments',
       };
-      await sendHtml(
-        req.response,
-        400,
-        _page(
-          'Not saved',
-          '<div class="err">${esc(e.message)}</div><a href="$back">Back</a>',
-          op: op,
-        ),
+      await _send(
+        req,
+        op,
+        active: back,
+        title: 'Not saved',
+        status: 400,
+        body:
+            '${msg('err', '${e.message}')}<a class="btn plain" href="/admin/$back">Back</a>',
       );
     } on FormatException {
       throw const HttpError(400, 'Bad request.');
@@ -224,10 +224,78 @@ class OperatorWeb {
     if (id == null) return null;
     final a = (await rows(
       pool,
-      r'SELECT display_name, role FROM operator_account WHERE id = $1',
+      'SELECT display_name, role, must_change_password FROM operator_account '
+      r'WHERE id = $1',
       [id],
     )).single;
-    return _Op(id, a['display_name']! as String, a['role']! as String, token!);
+    return _Op(
+      id,
+      a['display_name']! as String,
+      a['role']! as String,
+      token!,
+      a['must_change_password'] == true,
+    );
+  }
+
+  // ---------- frame ----------
+
+  static const _nav = [
+    NavGroup('Subscriptions', [
+      NavItem('payments', '/admin/payments', 'Payments', 'payments'),
+      NavItem('codes', '/admin/codes', 'Codes', 'codes'),
+      NavItem('cafes', '/admin/cafes', 'Cafés', 'cafes'),
+    ]),
+    NavGroup('Settings', [
+      NavItem('settings', '/admin/settings', 'Plans & receiver', 'settings'),
+      NavItem('deletions', '/admin/deletions', 'Delete requests', 'deletions'),
+      NavItem('team', '/admin/team', 'Team', 'team'),
+    ]),
+  ];
+
+  static const _titles = {
+    'payments': 'Payments',
+    'codes': 'Codes',
+    'cafes': 'Cafés',
+    'settings': 'Plans & receiver',
+    'deletions': 'Delete requests',
+    'team': 'Team',
+    'account': 'My account',
+    'search': 'Search',
+  };
+
+  Future<void> _send(
+    HttpRequest req,
+    _Op op, {
+    required String active,
+    required String body,
+    String? title,
+    int status = 200,
+    String searchQuery = '',
+  }) {
+    final s = req.uri.toString();
+    return sendPage(
+      req.response,
+      status,
+      frame(
+        lang: 'en',
+        theme: themeOf(req),
+        title: title ?? _titles[active] ?? 'Bula',
+        area: '/admin',
+        areaName: 'Operators',
+        nav: _nav,
+        active: active,
+        body: body,
+        userName: op.name,
+        userRole: op.admin ? 'Admin' : 'Viewer (look only)',
+        csrf: op.csrf,
+        searchAction: '/admin/search',
+        searchQuery: searchQuery,
+        here: s.length > 400 ? req.uri.path : s,
+        words: const FrameWords(
+          searchHint: 'Search cafés, owners, transactions, codes…',
+        ),
+      ),
+    );
   }
 
   // ---------- sign in ----------
@@ -236,17 +304,21 @@ class OperatorWeb {
     HttpRequest req, {
     String? error,
     int status = 200,
-  }) => sendHtml(
+    String login = '',
+  }) => sendPage(
     req.response,
     status,
-    _page(
-      'Sign in',
-      '<div class="card" style="max-width:380px">'
-          '${error == null ? '' : '<div class="err" role="alert">${esc(error)}</div>'}'
-          '<form method="post" action="/admin/login">'
-          '<p><label>Login<br><input name="login" autocomplete="username" required></label></p>'
-          '<p><label>Password<br><input name="password" type="password" autocomplete="current-password" required></label></p>'
-          '<button>Sign in</button></form></div>',
+    loginPage(
+      lang: 'en',
+      theme: themeOf(req),
+      title: 'Operator sign-in',
+      subtitle: 'Bula subscriptions, codes and cafés.',
+      action: '/admin/login',
+      loginLabel: 'Email or phone',
+      passwordLabel: 'Password',
+      button: 'Sign in',
+      error: error,
+      login: login,
     ),
   );
 
@@ -263,9 +335,9 @@ class OperatorWeb {
     if (r == null) {
       return _loginPage(
         req,
-        error:
-            'Wrong login or password. After $maxFailedLogins wrong tries the account waits 15 minutes.',
+        error: loginRefused,
         status: 401,
+        login: (f['login'] ?? '').trim(),
       );
     }
     req.response.cookies.add(
@@ -277,7 +349,10 @@ class OperatorWeb {
         maxAge: sessionLifetime,
       ),
     );
-    await redirect(req.response, '/admin/payments');
+    await redirect(
+      req.response,
+      r.mustChange ? '/admin/account' : '/admin/payments',
+    );
   }
 
   // ---------- payments ----------
@@ -292,8 +367,9 @@ class OperatorWeb {
     final list = await subs.payments(status);
     final tabs = [
       for (final s in statuses)
-        '<a href="/admin/payments?status=$s"${s == status ? ' style="font-weight:700"' : ''}>'
-            '${s[0].toUpperCase()}${s.substring(1)} (${counts[s] ?? 0})</a>',
+        '<a class="btn ${s == status ? 'blue' : 'plain'}" href="/admin/payments?status=$s"'
+            '${s == status ? ' aria-current="page"' : ''}>'
+            '${_statusWords[s]} <span class="tag">${counts[s] ?? 0}</span></a>',
     ].join();
     final planOptions = [
       for (final p in plans)
@@ -306,37 +382,60 @@ class OperatorWeb {
       }
       final id = p['id'];
       final h = '<input type="hidden" name="csrf" value="${op.csrf}">';
-      return '<form class="inline" method="post" action="/admin/payments/$id/approve">$h'
-          '<select name="plan" required>$planOptions</select><button>Approve</button></form>'
-          '<form class="inline" method="post" action="/admin/payments/$id/reject">$h'
+      return '<div style="display:flex;flex-direction:column;gap:6px">'
+          '<form class="inline" method="post" action="/admin/payments/$id/approve">$h'
+          '<select name="plan" required aria-label="Plan">$planOptions</select>'
+          '<button>Approve</button></form>'
+          '<form class="inline" method="post" action="/admin/payments/$id/reject" '
+          'data-confirm="Reject this payment? The payer sees the reason.">$h'
           '<input name="reason" placeholder="Why (payer sees it)" maxlength="300" required>'
-          '<button class="no">Reject</button></form>'
+          '<button class="danger">Reject</button></form>'
           '<form class="inline" method="post" action="/admin/payments/$id/recheck">$h'
-          '<button class="plain">Check receipt again</button></form>';
+          '<button class="plain">Check receipt again</button></form></div>';
     }
 
-    final table = list.isEmpty
-        ? '<p class="mut">Nothing here.</p>'
-        : '<table><tr><th>Sent</th><th>Transaction</th><th>Amount</th><th>Paid at</th>'
-              '<th>Plan</th><th>Why / who</th><th></th></tr>'
-              '${[for (final p in list) '<tr><td>${_when(p['created_at'])}<div class="mut">${p['tries']} checks</div></td>'
-                    '<td><code>${esc(p['txn'])}</code></td><td>${_money(p['amount_santim'])}</td>'
-                    '<td>${_when(p['paid_at'])}</td><td>${esc(p['plan_id'] ?? '')}${p['months'] == null ? '' : ' (${p['months']} mo)'}</td>'
-                    '<td>${esc(p['reason'] ?? '')}<div class="mut">${esc(p['decided_by'] ?? '')}'
-                    '${p['used_by_tenant'] == null ? '' : ' · code used by ${esc(p['used_by_tenant'])}'}</div></td>'
-                    '<td>${actions(p)}</td></tr>'].join()}</table>';
-    await sendHtml(
-      req.response,
-      200,
-      _page(
-        'Payments',
-        '<div class="card"><div class="tabs">$tabs</div></div>'
-            '<div class="card">$table</div>'
-            '<p class="mut">Times are Addis Ababa time. A waiting payment is checked '
-            'again every 5 minutes and flagged after 24 hours.</p>',
-        op: op,
-        active: 'payments',
-      ),
+    final canAct = op.admin && (status == 'waiting' || status == 'flagged');
+    final cols = [
+      const Col('sent', 'Sent'),
+      const Col('txn', 'Transaction'),
+      const Col('amount', 'Amount', numeric: true),
+      const Col('paid', 'Paid at'),
+      const Col('plan', 'Plan'),
+      const Col('why', 'Why / who'),
+      if (canAct) const Col('act', '', sortable: false),
+    ];
+    final rows = [
+      for (final p in list)
+        Row(
+          [
+            '${_dt(p['created_at'])}<div class="mut">${p['tries']} ${p['tries'] == 1 ? 'check' : 'checks'}</div>',
+            '<code>${esc(p['txn'])}</code>',
+            _money(p['amount_santim']),
+            _dt(p['paid_at']),
+            '${esc(p['plan_id'] ?? '')}${p['months'] == null ? '' : ' (${p['months']} mo)'}',
+            '${esc(p['reason'] ?? '')}<div class="mut">${esc(p['decided_by'] ?? '')}'
+                '${p['used_by_tenant'] == null ? '' : ' · code used by ${esc(p['used_by_tenant'])}'}</div>',
+            if (canAct) actions(p),
+          ],
+          {
+            'sent': p['created_at'],
+            'txn': p['txn'],
+            'amount': p['amount_santim'],
+            'paid': p['paid_at'],
+            'plan': p['months'],
+            'why': p['reason'],
+          },
+        ),
+    ];
+    await _send(
+      req,
+      op,
+      active: 'payments',
+      body:
+          '<div class="daybar">$tabs</div>'
+          '<div class="card">${dataTable(uri: req.uri, cols: cols, rows: rows, defaultSort: 'sent', defaultDesc: true, empty: 'Nothing here.', id: 'payments')}</div>'
+          '<p class="mut">Times are Addis Ababa time. A waiting payment is checked '
+          'again every 5 minutes and flagged after 24 hours.</p>',
     );
   }
 
@@ -366,31 +465,155 @@ class OperatorWeb {
     final list = await subs.codes();
     final h = '<input type="hidden" name="csrf" value="${op.csrf}">';
     final makeForm = op.admin
-        ? '<form method="post" action="/admin/codes">$h'
-              '<label>Months <input name="months" type="number" min="1" max="24" value="1" required></label> '
-              '<label>Note <input name="note" maxlength="200" placeholder="e.g. paid cash at the office"></label> '
-              '<button>Make a code</button></form>'
+        ? '<div class="card"><h2>Make a code</h2>'
+              '<form method="post" action="/admin/codes">$h<div class="formgrid">'
+              '<div><label for="c-months">Months</label><input id="c-months" name="months" '
+              'type="number" min="1" max="24" value="1" required style="width:100%"></div>'
+              '<div><label for="c-note">Note</label><input id="c-note" name="note" maxlength="200" '
+              'placeholder="e.g. paid cash at the office" style="width:100%"></div></div>'
+              '<p><button class="blue">${icon('codes', size: 18)}Make a code</button></p></form></div>'
         : '';
     final shown = made == null
         ? ''
-        : '<div class="ok">Give this code to the café now. It is shown only once:'
-              '<div class="code">${esc(made)}</div></div>';
-    final table =
-        '<table><tr><th>Ref</th><th>Months</th><th>From</th><th>Made</th><th>Used</th><th></th></tr>'
-        '${[for (final c in list) '<tr><td><code>${esc(c['ref'])}</code></td><td>${c['months']}</td>'
-              '<td>${esc(c['source'])}${c['note'] == null ? '' : '<div class="mut">${esc(c['note'])}</div>'}</td>'
-              '<td>${_when(c['created_at'])}<div class="mut">${esc(c['created_by'])}</div></td>'
-              '<td>${c['used_at'] == null ? (c['cancelled_at'] == null ? '—' : 'cancelled') : '${_when(c['used_at'])} · ${esc(c['used_by_tenant'])}'}</td>'
-              '<td>${op.admin && c['used_at'] == null && c['cancelled_at'] == null && c['source'] == 'operator' ? '<form class="inline" method="post" action="/admin/codes/${esc(c['ref'])}/cancel">$h<button class="no">Cancel</button></form>' : ''}</td></tr>'].join()}</table>';
-    await sendHtml(
-      req.response,
-      200,
-      _page(
-        'Codes',
-        '$shown<div class="card">$makeForm</div><div class="card">$table</div>',
-        op: op,
-        active: 'codes',
-      ),
+        : '<div class="msg ok" role="status">Give this code to the café now. It is shown only once:'
+              '<div style="display:flex;gap:10px;align-items:center;margin-top:6px">'
+              '<span class="secret" id="newcode">${esc(made)}</span>'
+              '<button type="button" class="plain" data-copy="newcode" hidden>Copy</button></div></div>';
+    String used(Map<String, Object?> c) => c['used_at'] == null
+        ? (c['cancelled_at'] == null
+              ? '<span class="tag new">Not used</span>'
+              : '<span class="tag cancelled">Cancelled</span>')
+        : '<span class="tag done">Used</span> <span class="mut">${_dt(c['used_at'])} · ${esc(c['used_by_tenant'])}</span>';
+    final cols = [
+      const Col('ref', 'Ref'),
+      const Col('months', 'Months', numeric: true),
+      const Col('source', 'From'),
+      const Col('made', 'Made'),
+      const Col('used', 'Used'),
+      if (op.admin) const Col('act', '', sortable: false),
+    ];
+    final rows = [
+      for (final c in list)
+        Row(
+          [
+            '<code>${esc(c['ref'])}</code>',
+            '${c['months']}',
+            '${esc(c['source'])}${c['note'] == null ? '' : '<div class="mut">${esc(c['note'])}</div>'}',
+            '${_dt(c['created_at'])}<div class="mut">${esc(c['created_by'])}</div>',
+            used(c),
+            if (op.admin)
+              c['used_at'] == null &&
+                      c['cancelled_at'] == null &&
+                      c['source'] == 'operator'
+                  ? '<form class="inline" method="post" action="/admin/codes/${esc(c['ref'])}/cancel" '
+                        'data-confirm="Cancel this code? It can no longer be used.">$h'
+                        '<button class="danger">Cancel</button></form>'
+                  : '',
+          ],
+          {
+            'ref': c['ref'],
+            'months': c['months'],
+            'source': c['source'],
+            'made': c['created_at'],
+            'used': c['used_at'] == null
+                ? (c['cancelled_at'] == null ? 0 : 2)
+                : 1,
+          },
+        ),
+    ];
+    await _send(
+      req,
+      op,
+      active: 'codes',
+      body:
+          '$shown$makeForm<div class="card"><h2>Codes</h2>'
+          '${dataTable(uri: req.uri, cols: cols, rows: rows, defaultSort: 'made', defaultDesc: true, empty: 'No codes yet.', id: 'codes')}</div>',
+    );
+  }
+
+  // ---------- cafés ----------
+
+  Future<void> _cafes(HttpRequest req, _Op op) async {
+    final list = await rows(
+      pool,
+      'SELECT t.id, t.name, t.status, t.created_at, s.paid_until, '
+      "(SELECT string_agg(a.display_name, ', ' ORDER BY a.display_name) "
+      "FROM web_account a WHERE a.tenant_id = t.id AND a.role = 'owner') "
+      'AS owners, (SELECT count(*)::int FROM web_account a '
+      'WHERE a.tenant_id = t.id) AS accounts '
+      'FROM tenant t LEFT JOIN tenant_subscription s ON s.tenant_id = t.id '
+      'ORDER BY t.name',
+    );
+    final last = <String, DateTime?>{};
+    for (final t in list) {
+      final id = t['id']! as String;
+      last[id] = await inTenant(pool, id, (tx) async {
+        final r = await rows(
+          tx,
+          'SELECT max(committed_at) AS at FROM sync_event',
+        );
+        return r.single['at'] as DateTime?;
+      });
+    }
+    final now = clock();
+    String paid(Object? until) {
+      if (until is! DateTime) return '<span class="tag off">Not paid</span>';
+      final days = until.difference(now).inDays;
+      final cls = until.isBefore(now)
+          ? 'off'
+          : days < 7
+          ? 'pending'
+          : 'active';
+      return '<span class="tag $cls">${fmtDate(until)}</span>';
+    }
+
+    const cols = [
+      Col('name', 'Café'),
+      Col('status', 'Status'),
+      Col('paid', 'Paid until'),
+      Col('owners', 'Owners'),
+      Col('accounts', 'Accounts', numeric: true),
+      Col('sync', 'Last sync'),
+      Col('since', 'Since'),
+    ];
+    final table = [
+      for (final t in list)
+        Row(
+          [
+            '<b>${esc(t['name'])}</b><div class="mut"><code>${esc(t['id'])}</code></div>',
+            '<span class="tag ${t['status'] == 'active'
+                ? 'active'
+                : t['status'] == 'trial'
+                ? 'pending'
+                : 'off'}">${esc(t['status'])}</span>',
+            paid(t['paid_until']),
+            esc(t['owners'] ?? ''),
+            '${t['accounts']}',
+            last[t['id']] == null
+                ? '<span class="mut">Never</span>'
+                : fmtDateTime(last[t['id']]!),
+            _dt(t['created_at']).split(',').first,
+          ],
+          {
+            'name': t['name'],
+            'status': t['status'],
+            'paid': t['paid_until'],
+            'owners': t['owners'],
+            'accounts': t['accounts'],
+            'sync': last[t['id']],
+            'since': t['created_at'],
+          },
+        ),
+    ];
+    await _send(
+      req,
+      op,
+      active: 'cafes',
+      body:
+          '<div class="card">${dataTable(uri: req.uri, cols: cols, rows: table, defaultSort: 'name', empty: 'No cafés yet.', id: 'cafes')}'
+          '<p class="mut">Cafés and their first owner account are added with the '
+          '<code>admin</code> command on the server (docs/DEPLOY.md). Owners add '
+          'their own managers on /owner/team.</p></div>',
     );
   }
 
@@ -405,41 +628,68 @@ class OperatorWeb {
         ? (s.receiverNumber ?? '')
         : maskNumber(s.receiverNumber);
     final saved = req.uri.queryParameters['saved'] == '1'
-        ? '<div class="ok">Saved.</div>'
+        ? msg('ok', 'Saved.')
         : '';
     final receiver = op.admin
-        ? '<form method="post" action="/admin/settings">$h'
-              '<p><label>Receiver name, exactly as on the telebirr receipt<br>'
-              '<input name="receiver_name" size="40" maxlength="120" value="${esc(s.receiverName)}" required></label></p>'
-              '<p><label>Receiver telebirr number<br><input name="receiver_number" value="${esc(number)}" required></label></p>'
-              '<p><label>Accept receipts up to <input name="max_age_days" type="number" min="1" max="30" value="${s.maxAgeDays}"> days old</label></p>'
-              '<button>Save</button></form>'
+        ? '<form method="post" action="/admin/settings">$h<div class="formgrid">'
+              '<div><label for="r-name">Receiver name, exactly as on the telebirr receipt</label>'
+              '<input id="r-name" name="receiver_name" maxlength="120" value="${esc(s.receiverName)}" required style="width:100%"></div>'
+              '<div><label for="r-number">Receiver telebirr number</label>'
+              '<input id="r-number" name="receiver_number" value="${esc(number)}" required style="width:100%"></div>'
+              '<div><label for="r-age">Accept receipts up to (days old)</label>'
+              '<input id="r-age" name="max_age_days" type="number" min="1" max="30" value="${s.maxAgeDays}" style="width:100%"></div>'
+              '</div><p><button class="blue">Save</button></p></form>'
         : '<p>${esc(s.receiverName)} · ${esc(number)} · ${s.maxAgeDays} days</p>';
+    final cols = [
+      const Col('id', 'Id'),
+      const Col('months', 'Months', numeric: true),
+      const Col('price', 'Price (birr)', numeric: true),
+      const Col('status', 'Status'),
+      if (op.admin) const Col('act', '', sortable: false),
+    ];
     final planRows = [
       for (final p in plans)
-        '<tr><td>${esc(p.id)}</td><td>${p.months}</td><td>${formatSantim(p.amountSantim)}</td>'
-            '<td>${activeIds.contains(p.id) ? 'active' : 'retired'}</td>'
-            '<td>${op.admin && activeIds.contains(p.id) ? '<form class="inline" method="post" action="/admin/plans/${esc(p.id)}/retire">$h<button class="no">Retire</button></form>' : ''}</td></tr>',
-    ].join();
+        Row(
+          [
+            '<code>${esc(p.id)}</code>',
+            '${p.months}',
+            formatSantim(p.amountSantim),
+            activeIds.contains(p.id)
+                ? '<span class="tag active">Active</span>'
+                : '<span class="tag off">Retired</span>',
+            if (op.admin)
+              activeIds.contains(p.id)
+                  ? '<form class="inline" method="post" action="/admin/plans/${esc(p.id)}/retire" '
+                        'data-confirm="Retire this plan? The pay page stops offering it.">$h'
+                        '<button class="danger">Retire</button></form>'
+                  : '',
+          ],
+          {
+            'id': p.id,
+            'months': p.months,
+            'price': p.amountSantim,
+            'status': activeIds.contains(p.id) ? 0 : 1,
+          },
+        ),
+    ];
     final addPlan = op.admin
-        ? '<form method="post" action="/admin/plans">$h'
-              '<input name="id" placeholder="id, e.g. m1" pattern="[a-z0-9-]{1,32}" required> '
-              '<input name="months" type="number" min="1" max="24" placeholder="months" required> '
-              '<input name="price" placeholder="price in birr, e.g. 300" required> '
-              '<button>Add or update plan</button></form>'
+        ? '<form method="post" action="/admin/plans">$h<div class="formgrid">'
+              '<div><label for="p-id">Id</label><input id="p-id" name="id" placeholder="e.g. m1" pattern="[a-z0-9-]{1,32}" required style="width:100%"></div>'
+              '<div><label for="p-months">Months</label><input id="p-months" name="months" type="number" min="1" max="24" required style="width:100%"></div>'
+              '<div><label for="p-price">Price in birr</label><input id="p-price" name="price" placeholder="e.g. 300" required style="width:100%"></div>'
+              '</div><p><button class="blue">Add or update plan</button></p></form>'
               '<p class="mut">Each active plan needs its own price: the paid amount tells which plan was bought.</p>'
         : '';
-    await sendHtml(
-      req.response,
-      200,
-      _page(
-        'Plans & receiver',
-        '$saved<div class="card"><h2>Company telebirr receiver</h2>$receiver'
-            '<p class="mut">The /pay page stays closed until this is set. It is stored only here, never in the code.</p></div>'
-            '<div class="card"><h2>Plans</h2><table><tr><th>Id</th><th>Months</th><th>Price (birr)</th><th></th><th></th></tr>$planRows</table>$addPlan</div>',
-        op: op,
-        active: 'settings',
-      ),
+    await _send(
+      req,
+      op,
+      active: 'settings',
+      body:
+          '$saved<div class="card"><h2>Company telebirr receiver</h2>$receiver'
+          '<p class="mut">The /pay page stays closed until this is set. It is stored only here, never in the code.</p></div>'
+          '<div class="card"><h2>Plans</h2>'
+          '${dataTable(uri: req.uri, cols: cols, rows: planRows, defaultSort: 'months', empty: 'No plans yet.', id: 'plans', filter: false)}'
+          '$addPlan</div>',
     );
   }
 
@@ -448,22 +698,294 @@ class OperatorWeb {
   Future<void> _deletions(HttpRequest req, _Op op) async {
     final list = await subs.deletionRequests();
     final h = '<input type="hidden" name="csrf" value="${op.csrf}">';
-    final table = list.isEmpty
-        ? '<p class="mut">No requests.</p>'
-        : '<table><tr><th>Asked</th><th>Contact</th><th>Café</th><th>Why</th><th>Status</th><th></th></tr>'
-              '${[for (final d in list) '<tr><td>${_when(d['created_at'])}</td><td>${esc(d['contact'])}</td><td>${esc(d['cafe'] ?? '')}</td>'
-                    '<td>${esc(d['reason'] ?? '')}</td><td>${esc(d['status'])}${d['done_by'] == null ? '' : '<div class="mut">${esc(d['done_by'])} ${_when(d['done_at'])}</div>'}</td>'
-                    '<td>${op.admin && d['status'] == 'new' ? '<form class="inline" method="post" action="/admin/deletions/${d['id']}/done">$h<button>Done: data deleted</button></form><form class="inline" method="post" action="/admin/deletions/${d['id']}/dismiss">$h<button class="plain">Dismiss</button></form>' : ''}</td></tr>'].join()}</table>';
-    await sendHtml(
-      req.response,
-      200,
-      _page(
-        'Delete requests',
-        '<div class="card">$table<p class="mut">Answer within 30 days. Delete the person\'s account and personal data; keep the café\'s books for the legal period (D-35). '
-            'After "Done" or "Dismiss" the contact is masked, and the request is removed after 90 days.</p></div>',
-        op: op,
-        active: 'deletions',
+    final cols = [
+      const Col('asked', 'Asked'),
+      const Col('contact', 'Contact'),
+      const Col('cafe', 'Café'),
+      const Col('why', 'Why'),
+      const Col('status', 'Status'),
+      if (op.admin) const Col('act', '', sortable: false),
+    ];
+    final table = [
+      for (final d in list)
+        Row(
+          [
+            _dt(d['created_at']),
+            esc(d['contact']),
+            esc(d['cafe'] ?? ''),
+            esc(d['reason'] ?? ''),
+            '<span class="tag ${esc(d['status'])}">${esc(d['status'])}</span>'
+                '${d['done_by'] == null ? '' : '<div class="mut">${esc(d['done_by'])} · ${_dt(d['done_at'])}</div>'}',
+            if (op.admin)
+              d['status'] == 'new'
+                  ? '<div style="display:flex;gap:6px;flex-wrap:wrap">'
+                        '<form class="inline" method="post" action="/admin/deletions/${d['id']}/done" '
+                        'data-confirm="Mark as done? Only after the person\'s account and personal data were deleted.">$h'
+                        '<button>Done: data deleted</button></form>'
+                        '<form class="inline" method="post" action="/admin/deletions/${d['id']}/dismiss">$h'
+                        '<button class="plain">Dismiss</button></form></div>'
+                  : '',
+          ],
+          {
+            'asked': d['created_at'],
+            'contact': d['contact'],
+            'cafe': d['cafe'],
+            'why': d['reason'],
+            'status': d['status'] == 'new' ? 0 : 1,
+          },
+        ),
+    ];
+    await _send(
+      req,
+      op,
+      active: 'deletions',
+      body:
+          '<div class="card">${dataTable(uri: req.uri, cols: cols, rows: table, defaultSort: 'status', empty: 'No requests.', id: 'deletions')}'
+          '<p class="mut">Answer within 30 days. Delete the person\'s account and personal data; keep the café\'s books for the legal period (D-35). '
+          'After "Done" or "Dismiss" the contact is masked, and the request is removed after 90 days.</p></div>',
+    );
+  }
+
+  // ---------- team and account ----------
+
+  static const _roles = [
+    RoleInfo(
+      'admin',
+      'Admin',
+      'Approves and rejects payments, makes and cancels codes, sets plans '
+          'and the receiver, handles delete requests, manages the team.',
+    ),
+    RoleInfo(
+      'viewer',
+      'Viewer',
+      'Sees everything but changes nothing; the receiver number is masked.',
+    ),
+  ];
+
+  Future<void> _team(
+    HttpRequest req,
+    _Op op, {
+    Map<String, String>? form,
+  }) async {
+    final result = form == null
+        ? null
+        : await teamAction(
+            accounts,
+            form,
+            lang: 'en',
+            meId: op.id,
+            by: op.name,
+          );
+    await _send(
+      req,
+      op,
+      active: 'team',
+      status: result?.status == 201 ? 200 : (result?.status ?? 200),
+      body: teamBody(
+        uri: req.uri,
+        lang: 'en',
+        action: '/admin/team',
+        csrf: op.csrf,
+        list: await accounts.list(),
+        meId: op.id,
+        roles: _roles,
+        canManage: op.admin,
+        result: result,
       ),
+    );
+  }
+
+  Future<void> _account(
+    HttpRequest req,
+    _Op op, {
+    Map<String, String>? form,
+  }) async {
+    final result = form == null
+        ? null
+        : await accountAction(
+            accounts,
+            form,
+            lang: 'en',
+            meId: op.id,
+            session: op.token,
+          );
+    final me = (await accounts.get(op.id))!;
+    await _send(
+      req,
+      op,
+      active: 'account',
+      status: result?.status ?? 200,
+      body: accountBody(
+        lang: 'en',
+        action: '/admin/account',
+        csrf: op.csrf,
+        me: me,
+        roleLabel: me.role == 'admin' ? 'Admin' : 'Viewer',
+        result: result,
+      ),
+    );
+  }
+
+  // ---------- search ----------
+
+  Future<void> _search(HttpRequest req, _Op op) async {
+    final raw = (req.uri.queryParameters['q'] ?? '').trim();
+    final q = raw.length > 80 ? raw.substring(0, 80) : raw;
+    final b = StringBuffer();
+    if (q.length < 2) {
+      b.write(
+        '<div class="card empty">Type at least 2 letters or digits.</div>',
+      );
+      return _send(req, op, active: 'search', body: '$b');
+    }
+    final like = likeAnywhere(q);
+    final groups = <(String, String, List<String>)>[];
+
+    final pages = [
+      for (final g in _nav)
+        for (final i in g.items)
+          if (i.label.toLowerCase().contains(q.toLowerCase()))
+            '<a href="${i.href}">${highlight(i.label, q)}</a>',
+    ];
+    if (pages.isNotEmpty) groups.add(('Pages', 'dashboard', pages));
+
+    final cafes = await rows(
+      pool,
+      'SELECT id, name, status FROM tenant WHERE name ILIKE \$1 OR id ILIKE \$1 '
+      'ORDER BY name LIMIT 20',
+      [like],
+    );
+    if (cafes.isNotEmpty) {
+      groups.add((
+        'Cafés',
+        'cafes',
+        [
+          for (final c in cafes)
+            '<a href="/admin/cafes">${highlight('${c['name']}', q)}</a> '
+                '<span class="mut"><code>${highlight('${c['id']}', q)}</code> · ${esc(c['status'])}</span>',
+        ],
+      ));
+    }
+    final owners = await rows(
+      pool,
+      'SELECT a.display_name, a.login, a.role, t.name AS cafe FROM web_account a '
+      'JOIN tenant t ON t.id = a.tenant_id '
+      r'WHERE a.display_name ILIKE $1 OR a.login ILIKE $1 '
+      'ORDER BY a.display_name LIMIT 20',
+      [like],
+    );
+    if (owners.isNotEmpty) {
+      groups.add((
+        'Café accounts',
+        'user',
+        [
+          for (final a in owners)
+            '<a href="/admin/cafes">${highlight('${a['display_name']}', q)}</a> '
+                '<span class="mut">${highlight('${a['login']}', q)} · ${esc(a['role'])} · ${esc(a['cafe'])}</span>',
+        ],
+      ));
+    }
+    final pays = await rows(
+      pool,
+      'SELECT txn, status, amount_santim, created_at FROM sub_payment '
+      r'WHERE txn ILIKE $1 ORDER BY created_at DESC LIMIT 20',
+      [like],
+    );
+    if (pays.isNotEmpty) {
+      groups.add((
+        'Subscription payments',
+        'payments',
+        [
+          for (final p in pays)
+            '<a href="/admin/payments?status=${p['status']}"><code>${highlight('${p['txn']}', q)}</code></a> '
+                '<span class="mut">${_statusWords[p['status']] ?? ''} · '
+                '${p['amount_santim'] == null ? '' : '${_money(p['amount_santim'])} birr · '}'
+                '${_dt(p['created_at'])}</span>',
+        ],
+      ));
+    }
+    final codes = await rows(
+      pool,
+      "SELECT left(code_hash, 8) AS ref, months, note, used_by_tenant, "
+      'cancelled_at, used_at FROM activation_code '
+      r"WHERE left(code_hash, 8) ILIKE $1 OR note ILIKE $1 "
+      r'OR used_by_tenant ILIKE $1 ORDER BY created_at DESC LIMIT 20',
+      [like],
+    );
+    if (codes.isNotEmpty) {
+      groups.add((
+        'Codes',
+        'codes',
+        [
+          for (final c in codes)
+            '<a href="/admin/codes"><code>${highlight('${c['ref']}', q)}</code></a> '
+                '<span class="mut">${c['months']} mo'
+                '${c['note'] == null ? '' : ' · ${highlight('${c['note']}', q)}'}'
+                '${c['used_by_tenant'] == null ? '' : ' · used by ${highlight('${c['used_by_tenant']}', q)}'}'
+                '${c['cancelled_at'] == null ? '' : ' · cancelled'}</span>',
+        ],
+      ));
+    }
+    final dels = await rows(
+      pool,
+      'SELECT contact, cafe, status, created_at FROM deletion_request '
+      r'WHERE contact ILIKE $1 OR cafe ILIKE $1 ORDER BY created_at DESC LIMIT 20',
+      [like],
+    );
+    if (dels.isNotEmpty) {
+      groups.add((
+        'Delete requests',
+        'deletions',
+        [
+          for (final d in dels)
+            '<a href="/admin/deletions">${highlight('${d['contact']}', q)}</a> '
+                '<span class="mut">${d['cafe'] == null ? '' : '${highlight('${d['cafe']}', q)} · '}'
+                '${esc(d['status'])} · ${_dt(d['created_at'])}</span>',
+        ],
+      ));
+    }
+    final team = (await accounts.list()).where(
+      (a) =>
+          a.name.toLowerCase().contains(q.toLowerCase()) ||
+          a.login.contains(q.toLowerCase()),
+    );
+    if (team.isNotEmpty) {
+      groups.add((
+        'Operators',
+        'team',
+        [
+          for (final a in team)
+            '<a href="/admin/team">${highlight(a.name, q)}</a> '
+                '<span class="mut">${highlight(a.login, q)} · ${esc(a.role)}</span>',
+        ],
+      ));
+    }
+    final total = groups.fold<int>(0, (n, g) => n + g.$3.length);
+    b.write(
+      '<p class="mut">$total ${total == 1 ? 'result' : 'results'} for “${esc(q)}”</p>',
+    );
+    if (groups.isEmpty) {
+      b.write(
+        '<div class="card empty">Nothing found. Try a café name, an owner\'s '
+        'login, a transaction number or a code ref.</div>',
+      );
+    }
+    b.write('<div class="hits">');
+    for (final (label, ic, items) in groups) {
+      b.write(
+        '<div class="card"><h3>${icon(ic, size: 18)}${esc(label)} '
+        '<span class="mut">(${items.length})</span></h3><ul>'
+        '${[for (final i in items) '<li>$i</li>'].join()}</ul></div>',
+      );
+    }
+    b.write('</div>');
+    await _send(
+      req,
+      op,
+      active: 'search',
+      title: 'Search: $q',
+      searchQuery: q,
+      body: '$b',
     );
   }
 }

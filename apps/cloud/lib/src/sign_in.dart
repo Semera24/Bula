@@ -25,12 +25,24 @@ const loginRefused =
 const codeRefused = 'This code is not valid or was already used.';
 
 class AccountTables {
-  const AccountTables(this.accounts, this.sessions);
+  const AccountTables(
+    this.accounts,
+    this.sessions, {
+    this.tenantScoped = false,
+  });
   final String accounts;
   final String sessions;
+
+  /// Accounts belong to a café: changes run with `bula.tenant_id` set
+  /// (row-level security on web_account).
+  final bool tenantScoped;
 }
 
-const webAccounts = AccountTables('web_account', 'web_session');
+const webAccounts = AccountTables(
+  'web_account',
+  'web_session',
+  tenantScoped: true,
+);
 const operatorAccounts = AccountTables('operator_account', 'operator_session');
 
 class SignIn {
@@ -42,16 +54,32 @@ class SignIn {
   String get _a => tables.accounts;
   String get _s => tables.sessions;
 
+  /// Runs [body] in a transaction, set to [tenantId]'s café when the
+  /// accounts are café accounts.
+  Future<void> _tx(String? tenantId, Future<void> Function(TxSession) body) =>
+      pool.runTx((tx) async {
+        if (tables.tenantScoped) {
+          await tx.execute(
+            r"SELECT set_config('bula.tenant_id', $1, true)",
+            parameters: [tenantId ?? ''],
+          );
+        }
+        await body(tx);
+      });
+
   /// A new session token when [login] and [password] match an enabled,
-  /// unlocked account; null otherwise (whatever the reason).
-  Future<({String token, String accountId})?> attempt(
+  /// unlocked account; null otherwise (whatever the reason). [mustChange]:
+  /// the account was made or reset by someone else and must choose its own
+  /// password before anything else.
+  Future<({String token, String accountId, bool mustChange})?> attempt(
     String login,
     String password,
   ) async {
     final now = clock().toUtc();
     final acc = (await rows(
       pool,
-      'SELECT id, password_hash, failed_logins, locked_until, disabled '
+      'SELECT id, password_hash, failed_logins, locked_until, disabled, '
+      'must_change_password${tables.tenantScoped ? ', tenant_id' : ''} '
       'FROM $_a WHERE login = \$1',
       [login.trim().toLowerCase()],
     )).firstOrNull;
@@ -63,24 +91,30 @@ class SignIn {
       return null;
     }
     final id = acc['id']! as String;
+    final tenantId = acc['tenant_id'] as String?;
     if (!await verifyPasswordAsync(password, acc['password_hash']! as String)) {
       final failed = (acc['failed_logins']! as int) + 1;
       final lock = failed >= maxFailedLogins;
-      await pool.execute(
-        'UPDATE $_a SET failed_logins = \$2, locked_until = \$3 WHERE id = \$1',
-        parameters: [
-          id,
-          lock ? 0 : failed,
-          if (lock) now.add(lockDuration) else null,
-        ],
+      await _tx(
+        tenantId,
+        (tx) => tx.execute(
+          'UPDATE $_a SET failed_logins = \$2, locked_until = \$3 '
+          'WHERE id = \$1',
+          parameters: [
+            id,
+            lock ? 0 : failed,
+            if (lock) now.add(lockDuration) else null,
+          ],
+        ),
       );
       return null;
     }
     final token = newToken();
-    await pool.runTx((tx) async {
+    await _tx(tenantId, (tx) async {
       await tx.execute(
-        'UPDATE $_a SET failed_logins = 0, locked_until = NULL WHERE id = \$1',
-        parameters: [id],
+        'UPDATE $_a SET failed_logins = 0, locked_until = NULL, '
+        'last_login_at = \$2 WHERE id = \$1',
+        parameters: [id, now],
       );
       await tx.execute(
         'INSERT INTO $_s (token_hash, account_id, created_at, expires_at) '
@@ -92,7 +126,11 @@ class SignIn {
         parameters: [id, now],
       );
     });
-    return (token: token, accountId: id);
+    return (
+      token: token,
+      accountId: id,
+      mustChange: acc['must_change_password'] == true,
+    );
   }
 
   /// The account a session token belongs to, or null (unknown, expired,

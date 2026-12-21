@@ -8,6 +8,7 @@ import '../widgets/charts.dart';
 import '../widgets/bill_widgets.dart';
 import '../widgets/common.dart';
 import '../widgets/food_art.dart';
+import '../widgets/staff_invite.dart';
 
 /// Sales, payment mix, top dishes, alerts and who is on shift.
 class OwnerDashboardScreen extends StatelessWidget {
@@ -390,9 +391,21 @@ class _OnShift extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.t('onShift'),
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.t('onShift'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('dash-add-staff'),
+                onPressed: () => showAddStaff(context),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                label: Text(context.t('addStaff')),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           for (final s in context.repo.staff.where(

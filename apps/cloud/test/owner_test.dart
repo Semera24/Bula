@@ -270,10 +270,16 @@ void main() {
     final me = await signIn('owner@example.test');
     final dash = await call('GET', '/owner?day=2026-12-19', cookies: [me]);
     expect(dash.status, 200);
-    expect(dash.headers.value('content-security-policy'), htmlCsp);
+    expect(dash.headers.value('content-security-policy'), appCsp);
     // Else browsers post this page's forms with `Origin: null` (refused).
     expect(dash.headers.value('referrer-policy'), 'same-origin');
-    expect(dash.text, isNot(contains('<script')));
+    // Only Bula's own optional script (D-37), nothing inline.
+    expect(
+      dash.text,
+      contains('<script src="/assets/bula.js" defer></script>'),
+    );
+    expect(dash.text, isNot(contains('<script>')));
+    expect(RegExp('<script').allMatches(dash.text), hasLength(1));
     expect(dash.text, contains('177.33 birr'));
     expect(dash.text, contains('Buna'));
     expect(dash.text, contains('order came late'));
@@ -388,7 +394,7 @@ void main() {
       );
       expect(ok.status, 200, reason: ok.text);
       expect(ok.text, contains('Code added'));
-      expect(ok.text, contains('2027-01-20'));
+      expect(ok.text, contains('20 Jan 2027'));
 
       final out = await call(
         'POST',
@@ -413,5 +419,303 @@ void main() {
     expect(r.status, 401);
     expect(r.cookies, isEmpty);
     expect(r.text, contains('Wrong login or password'));
+  });
+
+  String secretOn(String html) =>
+      RegExp(r'id="newpw">([^<]+)<').firstMatch(html)![1]!;
+
+  Future<String> accountId(String login) async =>
+      (await owner.execute(
+            Sql.named('SELECT id FROM web_account WHERE login = @l'),
+            parameters: {'l': login},
+          )).single.single!
+          as String;
+
+  test('team: the owner adds a manager, who must choose a password', () async {
+    final me = await signIn('owner@example.test');
+    final page = await call('GET', '/owner/team', cookies: [me]);
+    expect(page.status, 200);
+    expect(page.text, contains('Made-up manager'));
+    expect(page.text, contains('What each role can do'));
+    final csrf = csrfOf(page.text);
+    Future<Res> team(Map<String, String> form) => call(
+      'POST',
+      '/owner/team',
+      form: {'csrf': csrf, ...form},
+      cookies: [me],
+      origin: self(),
+    );
+
+    final added = await team({
+      'do': 'add',
+      'name': 'Made-up Helper',
+      'login': ' Helper@Example.test ',
+      'role': 'manager',
+    });
+    expect(added.status, 200, reason: added.text);
+    final temp = secretOn(added.text);
+    expect(temp, matches(RegExp(r'^[2-9a-z]{4}-[2-9a-z]{4}-[2-9a-z]{4}$')));
+    expect(added.text, contains('helper@example.test'));
+    // Shown once: the list does not carry it.
+    expect(
+      (await call('GET', '/owner/team', cookies: [me])).text,
+      isNot(contains(temp)),
+    );
+
+    final dup = await team({
+      'do': 'add',
+      'name': 'Someone',
+      'login': 'owner-b@example.test',
+      'role': 'manager',
+    });
+    expect(dup.status, 409);
+    expect(dup.text, contains('already used'));
+
+    // First sign-in: only the account page until a new password is chosen.
+    final first = await call(
+      'POST',
+      '/owner/login',
+      form: {'login': 'helper@example.test', 'password': temp},
+      origin: self(),
+    );
+    expect(first.status, 303);
+    expect(first.location, '/owner/account');
+    final h = Cookie(
+      sessionCookieName,
+      first.cookies.singleWhere((c) => c.name == sessionCookieName).value,
+    );
+    expect(
+      (await call('GET', '/owner/staff', cookies: [h])).location,
+      '/owner/account',
+    );
+    final acc = await call('GET', '/owner/account', cookies: [h]);
+    expect(acc.text, contains('Choose your own password'));
+    final hcsrf = csrfOf(acc.text);
+    expect(
+      (await call(
+        'POST',
+        '/owner/team',
+        form: {'csrf': hcsrf, 'do': 'add'},
+        cookies: [h],
+      )).status,
+      403,
+    );
+    expect(
+      (await call('GET', '/api/me', cookies: [h])).json['must_change_password'],
+      isTrue,
+    );
+    Future<Res> setPw(String current, String next, String repeat) => call(
+      'POST',
+      '/owner/account',
+      form: {
+        'csrf': hcsrf,
+        'do': 'password',
+        'current': current,
+        'next': next,
+        'repeat': repeat,
+      },
+      cookies: [h],
+    );
+    expect(
+      (await setPw(temp, 'made-up-new-pass-1', 'other')).text,
+      contains('not the same'),
+    );
+    expect(
+      (await setPw('wrong', 'made-up-new-pass-1', 'made-up-new-pass-1')).status,
+      400,
+    );
+    final changed = await setPw(
+      temp,
+      'made-up-new-pass-1',
+      'made-up-new-pass-1',
+    );
+    expect(changed.status, 200, reason: changed.text);
+    expect(changed.text, contains('Password changed'));
+    expect((await call('GET', '/owner/staff', cookies: [h])).status, 200);
+    // A manager does not manage the team.
+    expect((await call('GET', '/owner/team', cookies: [h])).status, 403);
+
+    // Reset: a new temporary password; the person's sessions end.
+    final id = await accountId('helper@example.test');
+    final reset = await team({'do': 'reset', 'id': id});
+    expect(reset.status, 200);
+    final temp2 = secretOn(reset.text);
+    expect(temp2, isNot(temp));
+    expect(
+      (await call('GET', '/owner/staff', cookies: [h])).location,
+      '/owner/login',
+    );
+
+    // Turned off: cannot sign in, even with the right password.
+    expect((await team({'do': 'off', 'id': id})).text, contains('turned off'));
+    expect(
+      (await call(
+        'POST',
+        '/owner/login',
+        form: {'login': 'helper@example.test', 'password': temp2},
+      )).status,
+      401,
+    );
+    expect((await team({'do': 'on', 'id': id})).text, contains('turned on'));
+    expect((await team({'do': 'role', 'id': id, 'role': 'boss'})).status, 400);
+    expect((await team({'do': 'role', 'id': id, 'role': 'owner'})).status, 200);
+
+    // Nobody changes or deletes their own account here.
+    final mine = await accountId('owner@example.test');
+    final self_ = await team({'do': 'delete', 'id': mine});
+    expect(self_.status, 400);
+    expect(self_.text, contains('your own account'));
+
+    final gone = await team({'do': 'delete', 'id': id});
+    expect(gone.text, contains('Account deleted'));
+    expect(
+      (await owner.execute(
+        "SELECT count(*) FROM web_account WHERE login = 'helper@example.test'",
+      )).single.single,
+      0,
+    );
+  });
+
+  test('team: one café cannot see or change another café\'s accounts', () async {
+    final me = await signIn('owner@example.test');
+    final page = await call('GET', '/owner/team', cookies: [me]);
+    expect(page.text, isNot(contains('owner-b@example.test')));
+    final other = await accountId('owner-b@example.test');
+    for (final act in ['off', 'reset', 'delete', 'role']) {
+      final r = await call(
+        'POST',
+        '/owner/team',
+        form: {
+          'csrf': csrfOf(page.text),
+          'do': act,
+          'id': other,
+          'role': 'manager',
+        },
+        cookies: [me],
+      );
+      expect(r.status, 404, reason: act);
+    }
+    // Row-level security, below the pages: café A's transaction changes no
+    // row of café B, even when asked by login.
+    final n = await inTenant(pool, tenant, (tx) async {
+      final r = await tx.execute(
+        "UPDATE web_account SET display_name = 'x' "
+        "WHERE login = 'owner-b@example.test'",
+      );
+      return r.affectedRows;
+    });
+    expect(n, 0);
+    await expectLater(
+      inTenant(
+        pool,
+        tenant,
+        (tx) => tx.execute(
+          "INSERT INTO web_account (id, tenant_id, login, display_name, role, "
+          "password_hash) VALUES ('acc-x', 'tenant-b', 'x@example.test', 'X', "
+          "'owner', 'pbkdf2-sha256\$1\$a\$b')",
+        ),
+      ),
+      throwsA(isA<ServerException>()),
+    );
+    expect(
+      (await owner.execute(
+        "SELECT disabled FROM web_account WHERE login = 'owner-b@example.test'",
+      )).single.single,
+      isFalse,
+    );
+  });
+
+  test('search finds payments, staff, tables and menu, by role', () async {
+    final me = await signIn('owner@example.test');
+    Future<String> find(String q, Cookie c) async {
+      final r = await call(
+        'GET',
+        '/owner/search?q=${Uri.encodeQueryComponent(q)}',
+        cookies: [c],
+      );
+      expect(r.status, 200, reason: r.text);
+      return r.text;
+    }
+
+    final pay = await find('tx9988', me);
+    expect(pay, contains('<mark>TX9988</mark>77'));
+    expect(pay, contains('/owner/payments?day=2026-12-19'));
+    expect(await find('tigist', me), contains('<mark>Tigist</mark> Bekele'));
+    expect(await find('Buna', me), contains('<mark>Buna</mark>'));
+    expect(await find('T1', me), contains('<mark>T1</mark>'));
+    expect(await find('made-up', me), contains('owner@example.test'));
+    expect(await find('pay', me), contains('<mark>Pay</mark>ments'));
+    expect(await find('x', me), contains('at least 2'));
+    // LIKE wildcards are plain text.
+    expect(await find('%%', me), contains('Nothing found'));
+    expect(await find('__', me), contains('Nothing found'));
+
+    final m = await signIn('manager@example.test');
+    final hidden = await find('TX998877', m);
+    expect(hidden, isNot(contains('/owner/payments?day=')));
+    expect(hidden, isNot(contains('owner@example.test')));
+    expect(await find('tigist', m), contains('<mark>Tigist</mark>'));
+  });
+
+  test('sorting, appearance, menu page and the script', () async {
+    final me = await signIn('owner@example.test');
+    final asc = (await call('GET', '/owner/staff', cookies: [me])).text;
+    expect(asc.indexOf('Abebe'), lessThan(asc.indexOf('Tigist')));
+    final desc = (await call(
+      'GET',
+      '/owner/staff?sort=name&dir=desc',
+      cookies: [me],
+    )).text;
+    expect(desc.indexOf('Tigist'), lessThan(desc.indexOf('Abebe')));
+    expect(desc, contains('aria-sort="descending"'));
+
+    final menu = await call('GET', '/owner/menu', cookies: [me]);
+    expect(menu.status, 200);
+    expect(menu.text, contains('Buna'));
+
+    final page = await call('GET', '/owner/staff', cookies: [me]);
+    Future<Res> theme(String value, String back) => call(
+      'POST',
+      '/owner/theme',
+      form: {'csrf': csrfOf(page.text), 'theme': value, 'back': back},
+      cookies: [me],
+    );
+    final dark = await theme('dark', '/owner/staff?sort=name');
+    expect(dark.status, 303);
+    expect(dark.location, '/owner/staff?sort=name');
+    final c = dark.cookies.singleWhere((c) => c.name == themeCookie);
+    expect(c.value, 'dark');
+    expect(
+      (await call(
+        'GET',
+        '/owner/staff',
+        cookies: [me, Cookie(themeCookie, 'dark')],
+      )).text,
+      contains('data-theme="dark"'),
+    );
+    expect((await theme('dark', 'https://evil.example/')).location, '/owner');
+    expect((await theme('dark', '//evil.example/owner')).location, '/owner');
+    expect((await theme('dark', '/admin/team')).location, '/owner');
+    expect(
+      (await theme(
+        'weird',
+        '/owner',
+      )).cookies.singleWhere((c) => c.name == themeCookie).value,
+      'system',
+    );
+
+    final js = await call('GET', '/assets/bula.js');
+    expect(js.status, 200);
+    expect(js.headers.contentType?.mimeType, 'text/javascript');
+    expect(js.text, contains('data-toggle-password'));
+    expect((await call('POST', '/assets/bula.js')).status, 405);
+    expect(
+      (await call(
+        'GET',
+        '/api/me',
+        cookies: [me],
+      )).json['must_change_password'],
+      isFalse,
+    );
   });
 }

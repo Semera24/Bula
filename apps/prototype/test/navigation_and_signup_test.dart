@@ -2,6 +2,8 @@ import 'package:bula_prototype/app/about_info.dart';
 import 'package:bula_prototype/app/scope.dart';
 import 'package:bula_prototype/main.dart';
 import 'package:bula_prototype/screens/register_screen.dart' show weakPin;
+import 'package:bula_prototype/widgets/common.dart' show BulaMark;
+import 'package:bula_prototype/widgets/staff_invite.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -192,5 +194,54 @@ void main() {
     for (final p in ['8642', '2580', '1470', '5829']) {
       expect(weakPin(p), isFalse, reason: p);
     }
+  });
+  testWidgets('the owner adds staff with an invite code the join screen '
+      'accepts', (t) async {
+    await start(t, tablet);
+    session(t).signIn('s-selam'); // the demo owner
+    await open(t, '/admin?section=staffNav');
+    await t.tap(find.byKey(const Key('add-staff')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('invite-make')));
+    await t.pumpAndSettle();
+    expect(find.text('Enter their name'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('invite-name')), 'Made-up Waiter');
+    await t.tap(find.byKey(const Key('invite-make')));
+    await t.pumpAndSettle();
+    final code = t
+        .widget<SelectableText>(find.byKey(const Key('invite-code')))
+        .data!;
+    expect(code, matches(RegExp(r'^[2-9A-HJKMNP-Z]{6}$')));
+    expect(find.text('Made-up Waiter'), findsOneWidget);
+    await t.tap(find.byKey(const Key('invite-done')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('invite-code')), findsNothing);
+
+    // That code opens the join screen's door.
+    await open(t, '/join');
+    await t.enterText(find.byKey(const Key('join-code')), code);
+    await t.enterText(find.byKey(const Key('join-pin')), '5829');
+    await t.enterText(find.byKey(const Key('join-pin2')), '5829');
+    await t.tap(find.byKey(const Key('join-submit')));
+    await t.pumpAndSettle();
+    expect(currentRoute(t), '/login');
+  });
+
+  test('invite codes avoid look-alike characters', () {
+    for (var i = 0; i < 200; i++) {
+      expect(newInviteCode(), isNot(matches(RegExp('[01OIL]'))));
+    }
+  });
+
+  testWidgets('phone header: one picture, the signed-in person', (t) async {
+    await start(t, phone);
+    session(t).signIn('s-abebe');
+    await open(t, '/waiter');
+    final bar = find.byType(AppBar).first;
+    expect(
+      find.descendant(of: bar, matching: find.byType(BulaMark)),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('account-menu')), findsOneWidget);
   });
 }
