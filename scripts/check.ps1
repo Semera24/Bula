@@ -18,6 +18,13 @@ Step 'cloud pub get'     'apps/cloud'        { dart pub get --offline }
 Step 'cloud format'      'apps/cloud'        { dart format --output=none --set-exit-if-changed lib test bin }
 Step 'cloud analyze'     'apps/cloud'        { dart analyze --fatal-infos }
 Step 'cloud test'        'apps/cloud'        { dart test }
+# Git for Windows' bash (has gpg); `bash` is not on PowerShell's PATH.
+$gitBash = $null
+$git = Get-Command git -ErrorAction SilentlyContinue
+if ($git) { $gitBash = Join-Path (Split-Path (Split-Path $git.Source)) 'bin\bash.exe' }
+if ($gitBash -and (Test-Path $gitBash)) {
+  Step 'cloud backup restore' '.' { & $gitBash deploy/backup/test-local.sh }
+} else { Write-Host '== cloud backup restore: skipped (no Git bash)' }
 Step 'prototype analyze' 'apps/prototype'   { flutter analyze --fatal-infos }
 Step 'prototype test'    'apps/prototype'   { flutter test }
 Step 'staff pub get'     'apps/staff'        { flutter pub get --offline }

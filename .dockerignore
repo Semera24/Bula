@@ -1,0 +1,12 @@
+# Build context for apps/cloud/Dockerfile is the repository root. Send only
+# what the image needs: never secrets, databases, backups or build output.
+*
+!apps/cloud/pubspec.yaml
+!apps/cloud/pubspec.lock
+!apps/cloud/bin/
+!apps/cloud/lib/
+!packages/hub_core/pubspec.yaml
+!packages/hub_core/lib/
+**/.dart_tool
+**/build
+**/.env*

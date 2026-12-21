@@ -1,2 +1,7 @@
 *.sh text eol=lf
 *.py text eol=lf
+
+# Container files run on Linux too: keep LF on every checkout, also on
+# Windows (CRLF breaks the postgres entrypoint and compose).
+Dockerfile text eol=lf
+deploy/** text eol=lf

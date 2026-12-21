@@ -8,12 +8,19 @@
 //       (password from BULA_NEW_PASSWORD)
 //   dart run bin/admin.dart add-hub <tenant> <branch> <hub>
 //       (prints the hub token once)
+//   dart run bin/admin.dart health
+//       (asks this machine's server for /health; exit 0 when ok. Needs no
+//       database login: the container health check)
 import 'dart:io';
 
 import 'package:bula_cloud/bula_cloud.dart';
 import 'package:postgres/postgres.dart';
 
 Future<void> main(List<String> args) async {
+  if (args case ['health']) {
+    exitCode = await health(Platform.environment);
+    return;
+  }
   final config = CloudConfig.fromEnv(Platform.environment);
   final login = config.owner;
   if (login == null) {
@@ -80,7 +87,7 @@ Future<void> main(List<String> args) async {
         stdout.writeln(token);
       default:
         stderr.writeln(
-          'Commands: migrate | create-cafe | add-owner | add-operator | add-hub (see the top of bin/admin.dart)',
+          'Commands: migrate | create-cafe | add-owner | add-operator | add-hub | health (see the top of bin/admin.dart)',
         );
         exitCode = 64;
     }
@@ -89,5 +96,21 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
   } finally {
     await c.close();
+  }
+}
+
+/// 0 when the server on this machine answers `/health` with 200 in time.
+Future<int> health(Map<String, String> env) async {
+  final port = int.tryParse(env['BULA_PORT'] ?? '') ?? 8080;
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  try {
+    final req = await client.getUrl(Uri.parse('http://127.0.0.1:$port/health'));
+    final res = await req.close().timeout(const Duration(seconds: 5));
+    await res.drain<void>();
+    return res.statusCode == 200 ? 0 : 1;
+  } on Object {
+    return 1;
+  } finally {
+    client.close(force: true);
   }
 }

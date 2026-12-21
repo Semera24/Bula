@@ -1,0 +1,101 @@
+# Bula on the shared VPS (W4, D-35): the API and its own PostgreSQL 17,
+# beside Weraje Ale. Caddy (shared, outside this file) serves HTTPS and
+# reaches the API over the external "web" network; no port is published
+# here. See docs/DEPLOY.md.
+#
+#   cd deploy && cp .env.example .env   # then fill it in
+#   docker compose up -d --build
+#   docker compose --profile backup run --rm bula-backup    # nightly, cron
+name: bula
+
+services:
+  bula-db:
+    image: postgres:17.12-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bula
+      POSTGRES_USER: bula_owner
+      POSTGRES_PASSWORD: ${BULA_DB_OWNER_PASSWORD:?set it in deploy/.env}
+      # Read once, by db-init/01-api-role.sh, when the volume is new.
+      BULA_API_USER: bula_api
+      BULA_API_PASSWORD: ${BULA_API_PASSWORD:?set it in deploy/.env}
+    volumes:
+      - bula-db:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    networks: [bula-internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bula_owner", "-d", "bula"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 128mb
+
+  bula-api:
+    build:
+      context: ..
+      dockerfile: apps/cloud/Dockerfile
+    image: bula-api:${BULA_VERSION:-local}
+    restart: unless-stopped
+    depends_on:
+      bula-db:
+        condition: service_healthy
+    environment:
+      PGHOST: bula-db
+      PGDATABASE: bula
+      # The tables' owner: only to apply migrations at start.
+      PGUSER: bula_owner
+      PGPASSWORD: ${BULA_DB_OWNER_PASSWORD}
+      # Requests run as this role (no superuser, no BYPASSRLS).
+      BULA_API_USER: bula_api
+      BULA_API_PASSWORD: ${BULA_API_PASSWORD}
+      BULA_PUBLIC_URL: ${BULA_PUBLIC_URL:?set it in deploy/.env}
+      BULA_SECURE_COOKIES: "true"
+      # Behind Caddy: the client address is the last X-Forwarded-For entry.
+      BULA_TRUST_PROXY: "true"
+    networks: [bula-internal, web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+
+  # Not started by `up`: run nightly from cron (docs/DEPLOY.md).
+  bula-backup:
+    profiles: [backup]
+    build: ./backup
+    image: bula-backup:local
+    environment:
+      PGHOST: bula-db
+      PGDATABASE: bula
+      PGUSER: bula_owner
+      PGPASSWORD: ${BULA_DB_OWNER_PASSWORD}
+      BULA_BACKUP_KEY: /config/backup-public-key.asc
+      BULA_BACKUP_DIR: /backups
+      BULA_BACKUP_KEEP_DAYS: ${BULA_BACKUP_KEEP_DAYS:-14}
+      BULA_BACKUP_REMOTE: ${BULA_BACKUP_REMOTE:-}
+      RCLONE_CONFIG: /config/rclone.conf
+    volumes:
+      - ./backup-config:/config:ro
+      - bula-backups:/backups
+    # bula-internal for the database; default for the off-server upload.
+    networks: [bula-internal, default]
+    depends_on:
+      bula-db:
+        condition: service_healthy
+
+volumes:
+  bula-db:
+  bula-backups:
+
+networks:
+  # The database is reachable only from Bula's own containers, and has no
+  # way out to the internet.
+  bula-internal:
+    internal: true
+  # Shared with Caddy (and Weraje Ale). Created once on the VPS:
+  #   docker network create web
+  web:
+    external: true
+    name: ${BULA_WEB_NETWORK:-web}
+  default: {}

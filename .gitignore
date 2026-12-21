@@ -35,3 +35,7 @@ dist/
 .DS_Store
 Thumbs.db
 .vscode/settings.json
+
+# Deploy secrets (server only)
+deploy/backup-config/*
+!deploy/backup-config/README.md

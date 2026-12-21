@@ -1,6 +1,6 @@
 # Plan: adopting the Weraje Ale handover in Bula (for owner review)
 
-Status: owner accepted §3's recommendations on 2026-12-21 (D-35). **W1, W2 and W3 done** (`apps/cloud`, see PROGRESS; W3 as server-rendered pages, D-36 proposed); W4 not started.
+Status: owner accepted §3's recommendations on 2026-12-21 (D-35). **W1, W2 and W3 done** (`apps/cloud`, see PROGRESS; W3 as server-rendered pages, D-36 accepted); **W4 done** except the Docker build itself, which first runs on the VPS (`docs/DEPLOY.md`). Next: H, hosting day (owner).
 Source: the owner's handover note "Weraje Ale → Bula", and Weraje Ale's repo
 at fb2becd, which I read only and did not change: `web/server/telebirr.js`,
 `web/server/app.js` (pay and delete-account parts), `web/README.md`,

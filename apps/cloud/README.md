@@ -1,4 +1,4 @@
-# Bula cloud API (W1–W3)
+# Bula cloud API (W1–W4)
 
 The server the café hubs send their events to, and the owner's web sign-in.
 Dart, so it runs hub_core's own schema, money and projection code (D-27,
@@ -8,7 +8,8 @@ D-35). Plain `dart:io`; the only new package is the PostgreSQL driver
 W2 adds the public pages (landing, privacy, account deletion), the
 subscription pay page with the telebirr receipt check, activation codes and
 the operator pages under `/admin`. W3 adds the café owner's dashboard
-under `/owner`. Not built yet: the container image (W4).
+under `/owner`. W4 packages it: `Dockerfile` here, the rest in `deploy/`,
+how to run it on the VPS and the backups in `docs/DEPLOY.md`.
 
 ## Endpoints
 
@@ -181,6 +182,20 @@ $env:BULA_NEW_PASSWORD = '<a password>'; dart run bin/admin.dart add-operator op
 
 Then sign in at `/admin`, set the receiver and the plans under "Plans and
 receiver", and `/pay` opens. The café owner signs in at `/owner`.
+
+## Build a native binary
+
+`dart compile exe` refuses this app (hub_core depends on sqlite3, which has
+a build hook), so:
+
+```powershell
+dart build cli -t bin/server.dart -o build/server
+dart build cli -t bin/admin.dart -o build/admin
+```
+
+Each gives `bundle/bin/<name>` plus `bundle/lib` (the SQLite library the
+cloud never opens). `admin health` asks the local server's `/health`
+(exit 0 when ok): the container health check.
 
 ## Tests
 
