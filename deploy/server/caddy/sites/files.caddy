@@ -1,0 +1,35 @@
+# App downloads (APKs, voice packs), apart from the APIs (D-38, audit W10).
+# A separate name, so it can move to another server or bandwidth later by
+# changing DNS only. Files live in /srv/files on the server, put there by
+# the admin user; nothing here is uploaded through the web.
+#
+# Caddy's file server answers Range requests, so a download that breaks on
+# a slow phone link resumes where it stopped instead of starting over.
+{$FILES_DOMAIN} {
+	import security_headers
+	root * /srv/files
+	file_server {
+		# no folder listings
+		hide .*
+	}
+	@apk path *.apk
+	header @apk Content-Type application/vnd.android.package-archive
+	# Release files never change under the same name (the version is in it).
+	header Cache-Control "public, max-age=604800, immutable"
+	# Only who downloaded what, without query strings; kept 30 days.
+	log {
+		output file /data/logs/files.log {
+			roll_keep_for 720h
+		}
+		format filter {
+			request>uri query {
+				delete *
+			}
+			request>headers delete
+			request>remote_ip ip_mask {
+				ipv4 24
+				ipv6 48
+			}
+		}
+	}
+}

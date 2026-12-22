@@ -1,0 +1,10 @@
+# Build only (on the Mac or another build machine, never on the server):
+#   docker compose -f compose.yaml -f compose.build.yaml build
+# deploy/build-images.sh does this and packs the result for upload.
+services:
+  bula-api:
+    build:
+      context: ..
+      dockerfile: apps/cloud/Dockerfile
+  bula-backup:
+    build: ./backup

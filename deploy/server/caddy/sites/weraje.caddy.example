@@ -1,0 +1,19 @@
+# Weraje Ale's site block: a TEMPLATE. Weraje's own deployment work fills
+# it in and renames it to weraje.caddy. Do NOT enable it before Weraje's
+# Phase 1 fixes are deployed: the first-admin setup check and the
+# X-Forwarded-For handling (audit W3, W4). Behind this proxy, every request
+# would otherwise look like it comes from the server itself.
+#
+# Caddy runs in a container, so it cannot reach a server bound to the
+# host's 127.0.0.1. Either run Weraje's server in a container on the "web"
+# network (then: reverse_proxy weraje-api:8787), or bind it on the host to
+# Docker's bridge address (HOST=172.17.0.1; ufw still blocks it from
+# outside) and use host.docker.internal:8787 as below.
+#{$WERAJE_DOMAIN} {
+#	import security_headers
+#	encode zstd gzip
+#	request_body {
+#		max_size 210MB
+#	}
+#	reverse_proxy host.docker.internal:8787
+#}

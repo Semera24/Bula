@@ -3,8 +3,11 @@
 # reaches the API over the external "web" network; no port is published
 # here. See docs/DEPLOY.md.
 #
-#   cd deploy && cp .env.example .env   # then fill it in
-#   docker compose up -d --build
+# The server never builds: images are built elsewhere with
+# compose.build.yaml (deploy/build-images.sh), uploaded, and installed with
+# deploy/server/install.sh. No source code on the server.
+#
+#   docker compose up -d                                     # by install.sh
 #   docker compose --profile backup run --rm bula-backup    # nightly, cron
 name: bula
 
@@ -31,10 +34,7 @@ services:
     shm_size: 128mb
 
   bula-api:
-    build:
-      context: ..
-      dockerfile: apps/cloud/Dockerfile
-    image: bula-api:${BULA_VERSION:-local}
+    image: bula-api:${BULA_VERSION:?set it in deploy/.env}
     restart: unless-stopped
     depends_on:
       bula-db:
@@ -63,8 +63,7 @@ services:
   # Not started by `up`: run nightly from cron (docs/DEPLOY.md).
   bula-backup:
     profiles: [backup]
-    build: ./backup
-    image: bula-backup:local
+    image: bula-backup:${BULA_VERSION:?set it in deploy/.env}
     environment:
       PGHOST: bula-db
       PGDATABASE: bula
@@ -77,7 +76,9 @@ services:
       RCLONE_CONFIG: /config/rclone.conf
     volumes:
       - ./backup-config:/config:ro
-      - bula-backups:/backups
+      # A host folder, so the owner's computer can pull the encrypted
+      # files every day (server/pull-backups.sh). Made by harden.sh.
+      - /opt/bula/backups:/backups
     # bula-internal for the database; default for the off-server upload.
     networks: [bula-internal, default]
     depends_on:
@@ -86,7 +87,6 @@ services:
 
 volumes:
   bula-db:
-  bula-backups:
 
 networks:
   # The database is reachable only from Bula's own containers, and has no

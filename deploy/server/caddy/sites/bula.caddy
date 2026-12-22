@@ -1,0 +1,17 @@
+# Bula (D-38). Imported by ../Caddyfile. The domain comes from caddy/.env.
+{$BULA_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+
+	# Hub uploads are at most 4 MB (the API refuses more).
+	request_body {
+		max_size 5MB
+	}
+
+	# Caddy replaces any X-Forwarded-For the client sent with the real
+	# address; the API (BULA_TRUST_PROXY=true) reads the last entry.
+	reverse_proxy bula-api:8080
+
+	# No access log on purpose: paths can carry a pay status link's token
+	# (/pay/s/...). The API's own log hides it.
+}

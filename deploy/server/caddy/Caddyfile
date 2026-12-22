@@ -1,0 +1,22 @@
+# The shared front door of the production VPS (D-38): HTTPS for Bula,
+# Weraje Ale and the file downloads. Certificates come from Let's Encrypt
+# automatically. Each app's block is in sites/.
+{
+	email {$ACME_EMAIL}
+	# Keep the admin API off the network.
+	admin localhost:2019
+	servers {
+		protocols h1 h2
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+		-Via
+	}
+}
+
+import sites/*.caddy

@@ -1,0 +1,13 @@
+# Copy to /etc/bula-monitor.conf (root, chmod 600) and fill in.
+HEALTH_URLS="https://bula.example.com/health https://weraje.example.com/health"
+CERT_HOSTS="bula.example.com weraje.example.com files.example.com"
+# Bula's nightly backups (host folder) and Weraje Ale's daily copies.
+BACKUP_DIRS="/opt/bula/backups /opt/weraje/data/backups"
+BACKUP_MAX_HOURS=26
+DISK_MAX_PCT=80
+MEM_MIN_PCT=15
+# Where alerts go: any command reading the message on stdin. Examples:
+#   ALERT_CMD='mail -s "VPS alert" owner@example.com'      (needs a mail relay)
+#   ALERT_CMD='/opt/bula/deploy/server/alert-sms.sh'      (your SMS gateway)
+# The message holds only check names and numbers, never customer data.
+ALERT_CMD=""

@@ -200,3 +200,20 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - Measured (`packages/hub_core/tool/sync_bench.dart`, two made-up days of 150 orders with each visit spread over 30 minutes): second day 1,200 events, 662 requests, about 395 KB on the wire. Re-sending a 2-day window every 5 minutes: about 4.9 MB. 12 times less. Hub database 7.8 KB per order (encrypted SQLite, all tables and indexes).
 - Not done: wiring the uploader into a running hub app (the hub's Android app is still the spike), and pairing (where the hub gets its token). Weraje Ale's sync is its own session's work.
 - Local commits on hardening/phase1 only; not merged, not pushed.
+
+## 2026-12-22 — Production readiness, Phase 3 (Bula): packaging, branch hardening/phase1
+- Release builds: an obfuscated, per-CPU-type release build of the staff app was built here (debug-key fallback, since the owner's upload key does not exist yet): 11.0 / 13.6 / 14.7 MB for armeabi-v7a / arm64-v8a / x86_64. The symbol files (1.1–1.4 MB each) were written outside the app. The app's class name `BulaStaffApp` appears 0 times in the arm64 binary.
+- Deployment (D-40): `deploy/build-images.sh` (on the Mac: build for linux/amd64, pack images and deploy files, checksums; `--api-only` for everyday releases); `deploy/server/install.sh` (checksums; keeps `.env` and keys; backs up with the running version; switches; waits for health; rolls back); `compose.yaml` no longer builds (build settings in `compose.build.yaml`).
+- Server: `deploy/server/harden.sh` for Ubuntu 24.04:
+  - admin user with key login; SSH keys only, no root login, AllowUsers; checked by `sshd -t` before reload, and SSH is left alone when no key is present;
+  - ufw 22/80/443; unattended security upgrades with a night-time reboot only when needed; fail2ban for SSH;
+  - Docker with capped logs; 2 GB swap; journald capped at 500 MB;
+  - app folders, and a backups folder readable for the daily pull.
+- Shared Caddy (`deploy/server/caddy/`): HSTS and nosniff on every site; Bula's block moved here; `files.<domain>` for APKs (resumable, week cache, no listings, log without queries and with masked addresses); a Weraje template, to be enabled only after Weraje's Phase 1 fixes.
+- Monitoring: `deploy/server/monitor.sh` every 5 minutes: health through HTTPS, disk 80%, memory 15%, unhealthy containers, backups older than 26 h, certificates under 14 days. It alerts only on change, plus a daily reminder.
+- Backups stay in Ethiopia: nightly gpg files in `/opt/bula/backups`; the owner's Mac pulls them daily (`pull-backups.sh`, never deletes); an optional second Ethiopian copy over SFTP. Replaces W4's Backblaze/Cloudflare copy.
+- `docs/DEPLOY.md` rewritten for this flow.
+- Tests: `deploy/server/test-install.sh`, 6 scenarios with a stand-in Docker: first install; upgrade backed up first; an unhealthy version rolled back; a tampered upload refused before loading; an `--api-only` release keeps the backup image; a bad version name refused. `deploy/server/test-monitor.sh`, 7 scenarios: all good; several problems in one alert; no repeat; daily reminder; server down; recovery reported once; disk threshold. Both now run in `scripts/check.ps1`.
+- Found while testing and fixed: `df -P` column positions break when a disk name has spaces, so disk use is now read with `df --output=pcent`. My first upload-size estimate forgot that the backup image is PostgreSQL-based, hence `--api-only`.
+- Not tested (no Docker or Ubuntu here, D-35): `docker build`/`compose`, Caddy and its configuration, `harden.sh` on a real server, `pull-backups.sh` against a server. These run in Phase 4 on the trial server. Image sizes are estimates.
+- Local commits on hardening/phase1 only; not merged, not pushed.

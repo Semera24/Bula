@@ -1,0 +1,38 @@
+# Caddy for the whole VPS: the only container that publishes ports
+# (80, 443). Both apps sit behind it on the "web" network.
+#
+#   cd /opt/bula/deploy/server/caddy && cp .env.example .env  # fill in
+#   docker compose up -d
+#   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+name: caddy
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - /srv/files:/srv/files:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [web]
+    extra_hosts:
+      # For Weraje Ale if its server runs on the host (sites/weraje.caddy.example).
+      - "host.docker.internal:host-gateway"
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+volumes:
+  caddy-data:
+  caddy-config:
+
+networks:
+  web:
+    external: true
