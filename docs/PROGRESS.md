@@ -217,3 +217,21 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - Found while testing and fixed: `df -P` column positions break when a disk name has spaces, so disk use is now read with `df --output=pcent`. My first upload-size estimate forgot that the backup image is PostgreSQL-based, hence `--api-only`.
 - Not tested (no Docker or Ubuntu here, D-35): `docker build`/`compose`, Caddy and its configuration, `harden.sh` on a real server, `pull-backups.sh` against a server. These run in Phase 4 on the trial server. Image sizes are estimates.
 - Local commits on hardening/phase1 only; not merged, not pushed.
+
+## 2026-12-23 — Production readiness, Phase 4 (verification), branch hardening/phase1
+- New tools, for re-running on the trial server:
+  - `apps/cloud/tool/phase4_bench.dart`: real hub → server → PostgreSQL café days, optionally over a simulated link with broken connections and a mid-day outage;
+  - `tools/phase4/link.dart`: a shared simulated uplink (speed, delay, breaks);
+  - `tools/phase4/security_probe.sh`: 25 checks against a local server with the test database.
+- Bula results:
+  - Two direct days of 150 orders: all 2,423 events in the cloud, upload rounds p95 20 ms.
+  - 2 Mbit/s with 40 ms delay: p95 273 ms.
+  - With 126 broken connections and the cloud down for 30 minutes: every event arrived, none doubled, none left unsent.
+  - Dashboard at 372 requests/s: p95 15 ms.
+  - Cloud storage: 10.9 KB per order (before vacuum); about 1.07 KB per order in the nightly dump.
+  - Security probe: 25 of 25 on the first run.
+- Combined with Weraje Ale's server at its 8,000-taxi peak: neither slowed. A full report covering both apps is kept outside Git (`audits/2026-12-23_phase4_verification.md`), because it describes an unfixed Weraje issue.
+- Disk: 60 GB at launch. 30 GB passes the 80% alert within the first year: about 26 GB at 1,000 taxis and 10 cafés, mostly Bula's 14 full nightly copies. Plan 80 GB and keep only 3–7 copies on the server (the owner's Mac keeps all) before about 20 cafés.
+- Bandwidth: 10 Mbit/s confirmed for Weraje's current sync beyond about 2,000 taxis. 2 Mbit/s is enough once Weraje syncs incrementally.
+- Not covered: the hub's subscription check and pairing (not built); Docker, Caddy and hardening on a real server; real VPS speed.
+- Local commit on hardening/phase1 only; not merged, not pushed.
