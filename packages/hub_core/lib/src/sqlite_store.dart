@@ -8,6 +8,7 @@ import 'domain.dart';
 import 'hub.dart';
 import 'schema.dart';
 import 'store.dart';
+import 'uploader.dart';
 
 /// One schema step: SQL statements run in one transaction.
 typedef Migration = List<String>;
@@ -97,7 +98,7 @@ const Migration _v1 = [
 /// - On open: `quick_check`, migrations, then the `entity` table is checked
 ///   against a replay of the events, so a damaged or edited projection is
 ///   refused instead of trusted.
-class SqliteHubStore implements HubStore {
+class SqliteHubStore implements HubStore, SyncOutbox {
   SqliteHubStore._(this.path, this._db);
 
   final String path;
@@ -488,7 +489,8 @@ class SqliteHubStore implements HubStore {
   ];
 
   /// The outbox events themselves (as the hub committed them), oldest first,
-  /// for upload to the cloud (sync.dart).
+  /// for upload to the cloud (uploader.dart, sync.dart).
+  @override
   List<HubEvent> unsyncedEvents({int limit = 500}) => [
     for (final r in _db.select(
       'SELECT * FROM event WHERE synced_at IS NULL ORDER BY seq LIMIT ?',
@@ -505,7 +507,28 @@ class SqliteHubStore implements HubStore {
       ),
   ];
 
+  /// Marks events after [seq] as not sent: the cloud holds only up to
+  /// [seq] (for example after it was restored from an older backup).
+  @override
+  void markUnsyncedAfter(int seq) =>
+      _db.execute('UPDATE event SET synced_at = NULL WHERE seq > ?', [seq]);
+
+  /// The newest event's seq (0 when there is none).
+  @override
+  int lastSeq() =>
+      _db.select('SELECT coalesce(max(seq), 0) AS s FROM event').single['s']
+          as int;
+
+  /// How many events the cloud has not acknowledged yet.
+  @override
+  int unsyncedCount() =>
+      _db
+              .select('SELECT count(*) AS n FROM event WHERE synced_at IS NULL')
+              .single['n']
+          as int;
+
   /// Marks events up to and including [seq] as accepted by the cloud.
+  @override
   void markSynced(int seq, {DateTime? at}) => _db.execute(
     'UPDATE event SET synced_at = ? WHERE seq <= ? AND synced_at IS NULL',
     [(at ?? DateTime.now()).toUtc().toIso8601String(), seq],

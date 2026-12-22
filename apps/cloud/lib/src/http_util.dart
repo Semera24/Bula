@@ -29,6 +29,23 @@ Future<Uint8List> readBody(HttpRequest req, int limit) async {
   return bytes.takeBytes();
 }
 
+/// Unpacks a gzip body, refusing more than [limit] bytes unpacked (so a
+/// small upload cannot expand into gigabytes).
+Future<Uint8List> gunzipCapped(List<int> gz, int limit) async {
+  final out = BytesBuilder(copy: false);
+  try {
+    await for (final chunk in Stream.value(gz).transform(gzip.decoder)) {
+      out.add(chunk);
+      if (out.length > limit) {
+        throw const HttpError(413, 'Request too large when unpacked.');
+      }
+    }
+  } on FormatException {
+    throw const HttpError(400, 'The body is not valid gzip.');
+  }
+  return out.takeBytes();
+}
+
 /// Browsers cannot send a cross-site JSON POST without asking first
 /// (CORS), so requiring JSON also stops form-based request forgery.
 void requireJson(HttpRequest req) {
@@ -37,9 +54,20 @@ void requireJson(HttpRequest req) {
   }
 }
 
-Future<Map<String, Object?>> readJson(HttpRequest req, int limit) async {
+Future<Map<String, Object?>> readJson(
+  HttpRequest req,
+  int limit, {
+  bool allowGzip = false,
+}) async {
   requireJson(req);
-  final bytes = await readBody(req, limit);
+  final encoding = req.headers.value(HttpHeaders.contentEncodingHeader);
+  var bytes = await readBody(req, limit);
+  if (encoding != null && encoding != 'identity') {
+    if (!allowGzip || encoding != 'gzip') {
+      throw const HttpError(415, 'Unsupported Content-Encoding.');
+    }
+    bytes = await gunzipCapped(bytes, limit);
+  }
   try {
     final v = jsonDecode(utf8.decode(bytes));
     if (v is Map<String, Object?>) return v;

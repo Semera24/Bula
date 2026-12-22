@@ -277,7 +277,8 @@ class CloudServer {
     if (cred == null || cred['revoked'] == true) {
       throw const HttpError(401, 'Hub token not accepted.');
     }
-    final body = await readJson(req, maxSyncBytes);
+    // Hubs send gzip (about 6 times smaller on the café's link).
+    final body = await readJson(req, maxSyncBytes, allowGzip: true);
     final gen = body['writer_generation'];
     final list = body['events'];
     if (gen is! int || gen < 1 || list is! List<Object?>) {

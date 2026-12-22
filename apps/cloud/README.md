@@ -16,7 +16,7 @@ how to run it on the VPS and the backups in `docs/DEPLOY.md`.
 | Method and path | Who | What |
 |---|---|---|
 | `GET /health` | anyone | `{"status":"ok"}` when the database answers with the expected schema, else 503 |
-| `POST /api/hub/sync` | a café hub, `Authorization: Bearer <hub token>` | body `{"writer_generation": n, "events": [...]}` (at most 1,000 events, 4 MB). Answer `{"status": "accepted" \| "gap" \| "conflict" \| "staleWriter" \| "unknownBranch", "received_seq": n}`. The hub resends from `received_seq + 1` |
+| `POST /api/hub/sync` | a café hub, `Authorization: Bearer <hub token>` | body `{"writer_generation": n, "events": [...]}` (at most 1,000 events, 4 MB). Answer `{"status": "accepted" \| "gap" \| "conflict" \| "staleWriter" \| "unknownBranch", "received_seq": n}`. The hub resends from `received_seq + 1`. The body may be gzip (`Content-Encoding: gzip`), at most 4 MB unpacked; an empty `events` list just answers how far the cloud holds (`received_seq`). |
 | `POST /api/auth/login` | owner or manager | `{"login", "password"}`. Sets the session cookie |
 | `POST /api/auth/logout` | signed in | ends the session |
 | `GET /api/me` | signed in | name, role, café, `paid_until` |

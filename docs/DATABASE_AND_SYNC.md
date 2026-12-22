@@ -164,6 +164,19 @@ The kitchen stream gets orders with every `*_santim` field removed, at any depth
 
 Transport (2026-12-21): the hub sends batches to `POST /api/hub/sync` on the cloud API with its own token; the server looks up the token, sets the café for the transaction and runs `CloudIngest`. See `apps/cloud/README.md`.
 
+**The hub's uploader** (`packages/hub_core/lib/src/uploader.dart`, Phase 2, 2026-12-22):
+
+- **Incremental.** It sends only unacknowledged outbox events, oldest first, at most 200 events or 512 KB per request. Nothing is re-sent "just in case".
+- **Compressed.** The body is gzip (`Content-Encoding: gzip`). The cloud unpacks at most 4 MB and refuses anything else (415) or broken gzip (400).
+- **Acknowledgement.** An event is marked sent only when the cloud answers `accepted` with a `received_seq` covering it. A lost answer means the same events go again; the cloud skips the ones it holds.
+- **Retry.** Network errors, timeouts, 5xx and unexpected answers wait 2 s, 4 s, 8 s … up to 5 minutes, plus up to 25% jitter. A 413 halves the batch.
+- **Reconciliation.** `gap` (the cloud holds less) re-queues everything after the cloud's `received_seq`. When nothing is waiting, the hub sends an empty batch at most every 15 minutes to learn the cloud's position, so a cloud restored from an older backup is refilled even on a quiet day.
+- **Stops for a person** on `conflict`, `staleWriter`, an unknown branch or a refused token. Events stay in the outbox.
+- **Schedule.** Every minute, and 5 s after a commit (`nudge`).
+- **Not yet wired** into a running hub app: the hub's Android app is still the spike. The library, the server side and the tests are done.
+
+Tested in `packages/hub_core/test/uploader_test.dart` (11 tests, fake cloud) and `apps/cloud/test/uploader_test.dart` (5 tests: real hub, HTTP, PostgreSQL). The second includes a real `pg_dump` backup, a restore into a new database, and the hub refilling it. Measured with `packages/hub_core/tool/sync_bench.dart`: a café day of 150 orders (1,200 events, about 8 per order) is 662 requests and about 395 KB on the wire, against about 4.9 MB for re-sending a 2-day window every 5 minutes (12 times less). gzip alone makes the event data 2–4 times smaller.
+
 Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the other way as **commands** sent to the hub. The hub stays the only writer for a branch. Not built yet (BULA-501).
 
 ## Tests (all pass, 2026-12-19)

@@ -19,3 +19,4 @@ export 'src/spike_fixture.dart';
 export 'src/sqlite_store.dart';
 export 'src/store.dart';
 export 'src/sync.dart';
+export 'src/uploader.dart';
