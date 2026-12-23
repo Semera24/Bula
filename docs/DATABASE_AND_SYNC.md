@@ -158,6 +158,8 @@ Stage 2b (hub mode on one phone): a build with `--dart-define=BULA_DEMO=false` o
 
 Stage 3 (other phones over Wi-Fi, D-44): the hub phone serves `LanServer` on port 8443 with its own certificate (`HubCert.java`). The owner adds a person and gets a 12-character code; the new phone calls `POST /v1/join` (no token) with a proof bound to the hub's certificate, gets a device token and pins the certificate. A phone already joined redeems a code for another person with its token. Files on a staff phone: `link.json` (address, pin, ids, token) and `pins.json` (PBKDF2). A staff phone's screens use `RemoteHubPort`: a command is decided locally with the same `decideDomain` rule and shown at once, then sent to the hub in order; if the hub refuses, the guess is dropped and the reason shown. Without the hub, changes are refused, not queued (no offline copy yet). The status strip shows hub, hub alone, connected, connecting, not reachable or removed.
 
+Stage 4 (on the A36): checked with a test build whose hub listens on the phone itself only (`BULA_HUB_LOOPBACK=true`), reached from the laptop over USB. Android needs the INTERNET permission for any socket, so it is in the main manifest.
+
 Known limit: the snapshot carries every business entity the hub holds, closed visits included. Fine for a pilot; before a café has months of history it should send only open visits and recent days.
 
 ## Sync (hub → cloud)

@@ -28,6 +28,7 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:hub_core/hub_core.dart' as hc;
 
@@ -39,6 +40,8 @@ import 'hub_store.dart';
 import 'remote_port.dart';
 
 const _storage = MethodChannel('bula/storage');
+
+const _loopbackOnly = bool.fromEnvironment('BULA_HUB_LOOPBACK');
 
 /// The hub for this platform: Android app storage, or a folder given with
 /// `--dart-define=BULA_HUB_DIR=...` on a development desktop (which serves
@@ -58,8 +61,14 @@ HubBoot? platformHubBoot() {
         }
         return (pems[0], pems[1]);
       },
-      // Other phones on the café's Wi-Fi reach the hub here.
-      serveAddress: InternetAddress.anyIPv4,
+      // Other phones on the café's Wi-Fi reach the hub here. A test build
+      // with BULA_HUB_LOOPBACK=true listens on the phone itself only
+      // (reached from a laptop over USB with `adb forward`), so testing on
+      // a public network opens no port on it.
+      serveAddress: _loopbackOnly
+          ? InternetAddress.loopbackIPv4
+          : InternetAddress.anyIPv4,
+      addresses: _loopbackOnly ? () async => ['127.0.0.1'] : null,
     );
   }
   const dev = String.fromEnvironment('BULA_HUB_DIR');
@@ -346,7 +355,10 @@ class IoHubBoot implements HubBoot {
             },
           );
         }
-      } on Object {
+      } on Object catch (e) {
+        // Shown as "other phones cannot connect"; the reason goes to the
+        // device log only (no café data in it).
+        debugPrint('Bula hub: not serving other phones: ${e.runtimeType}: $e');
         server = null;
       }
     }

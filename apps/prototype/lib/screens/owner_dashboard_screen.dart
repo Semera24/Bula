@@ -79,7 +79,7 @@ class OwnerOverview extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             Text(
-              '${context.t('todaySoFar')} · ${context.t('birrAxis')}',
+              '${context.t(context.repo.isDemo ? 'todaySoFar' : 'todaySoFarReal')} · ${context.t('birrAxis')}',
               style: const TextStyle(color: BulaColors.muted, fontSize: 12),
             ),
             const SizedBox(height: 16),
@@ -178,7 +178,7 @@ class _PaymentMix extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             Text(
-              context.t('todaySoFar'),
+              context.t(context.repo.isDemo ? 'todaySoFar' : 'todaySoFarReal'),
               style: const TextStyle(color: BulaColors.muted, fontSize: 12),
             ),
             const SizedBox(height: 14),

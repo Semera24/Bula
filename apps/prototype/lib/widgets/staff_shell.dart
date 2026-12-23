@@ -189,7 +189,12 @@ class _StaffShellState extends State<StaffShell> {
   Widget build(BuildContext context) {
     final me = context.me;
     if (me == null) return widget.child;
-    bool allowed(NavDest d) => accessFor(d.route, me) == RouteAccess.allowed;
+    final demo = context.repo.isDemo;
+    // The guest QR menu reaches a real café over the web later; in hub
+    // mode it is not offered.
+    bool allowed(NavDest d) =>
+        accessFor(d.route, me) == RouteAccess.allowed &&
+        (demo || d.route != '/menu');
     final main = mainDestinations(me.role).where(allowed).toList();
     final more = moreDestinations(me.role).where(allowed).toList();
     final tablet = MediaQuery.sizeOf(context).width >= 600;

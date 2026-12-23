@@ -146,6 +146,9 @@ void main() {
     await next(t); // payments
     await next(t); // staff: finish
     await settle(t, find.byType(OwnerDashboardScreen));
+    // A real café's figures are never labelled as demo data (found on the
+    // A36, stage 4).
+    expect(find.textContaining('demo data'), findsNothing);
 
     final repo = boot.opened!.repo;
     expect(repo.needsSetup, isFalse);

@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Hub mode: the café hub phone serves staff phones over the café
+         Wi-Fi, and staff phones connect to it (D-44). Android refuses any
+         socket, even a local one, without this. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Bula Demo"
         android:name="${applicationName}"

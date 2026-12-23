@@ -633,6 +633,11 @@ const Map<String, (String, String)> _s = {
     'Give this code in person. On their phone: Bula → "Join a café", then the address and the code. It works once, for 10 minutes. On a phone already in the café: "I have an invite code".',
     'ይህን ኮድ በአካል ይስጡ። በስልካቸው፦ ቡላ → «ካፌ ይቀላቀሉ»፣ ከዚያ አድራሻውና ኮዱ። አንድ ጊዜ ብቻ፣ ለ10 ደቂቃ ይሠራል። አስቀድሞ በካፌው ውስጥ ባለ ስልክ፦ «የግብዣ ኮድ አለኝ»።',
   ),
+  'inviteGiveAlone': (
+    'Give this code in person. It works once, for 10 minutes. Other phones cannot reach this hub phone right now: they can join once it serves the café Wi-Fi again (restart the app). On this phone: "I have an invite code".',
+    'ይህን ኮድ በአካል ይስጡ። አንድ ጊዜ ብቻ፣ ለ10 ደቂቃ ይሠራል። ሌሎች ስልኮች አሁን ይህን የማዕከል ስልክ መድረስ አይችሉም፤ የካፌውን ዋይ-ፋይ እንደገና ሲያገለግል (መተግበሪያውን እንደገና ያስጀምሩ) መቀላቀል ይችላሉ። በዚህ ስልክ፦ «የግብዣ ኮድ አለኝ»።',
+  ),
+  'todaySoFarReal': ('Today so far', 'ዛሬ እስካሁን'),
   'linkDemo': ('Demo · made-up data', 'ማሳያ · ምናባዊ መረጃ'),
   'linkHub': (
     'This phone is the café hub · staff phones can connect',

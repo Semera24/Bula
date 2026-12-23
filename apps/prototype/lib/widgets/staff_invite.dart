@@ -93,7 +93,11 @@ Future<void> showAddStaff(BuildContext context, {StaffMember? forStaff}) async {
               ],
               const SizedBox(height: 14),
               Text(
-                context.t(hub ? 'inviteGiveHub' : 'inviteGive'),
+                context.t(switch (repo.connection) {
+                  HubConnection.demo => 'inviteGive',
+                  _ when hub => 'inviteGiveHub',
+                  _ => 'inviteGiveAlone',
+                }),
                 textAlign: TextAlign.center,
               ),
             ],
