@@ -578,6 +578,77 @@ const Map<String, (String, String)> _s = {
   'errPrice': ('Enter a price, e.g. 45 or 25.75', 'ዋጋ ያስገቡ፣ ለምሳሌ 45 ወይም 25.75'),
   'errMenuEmpty': ('Add at least one item', 'ቢያንስ አንድ ያክሉ'),
   'errTablesEmpty': ('Add at least one table', 'ቢያንስ አንድ ጠረጴዛ ያክሉ'),
+  // Stage 3: staff phones join the café hub (D-44).
+  'gateTitle': ('Welcome to Bula', 'እንኳን ወደ ቡላ በደህና መጡ'),
+  'gateSub': (
+    'Is this the café\'s main phone, or a staff phone?',
+    'ይህ የካፌው ዋና ስልክ ነው ወይስ የሠራተኛ ስልክ?',
+  ),
+  'gateHub': ('This is the café\'s main phone', 'ይህ የካፌው ዋና ስልክ ነው'),
+  'gateHubSub': (
+    'Create the café. Its records live on this phone; other phones connect to it.',
+    'ካፌውን ይፍጠሩ። መዝገቡ በዚህ ስልክ ይቀመጣል፤ ሌሎች ስልኮች ከእሱ ጋር ይገናኛሉ።',
+  ),
+  'gateJoin': ('Join a café', 'ካፌ ይቀላቀሉ'),
+  'gateJoinSub': (
+    'A staff phone. You need the hub address and a code from the owner.',
+    'የሠራተኛ ስልክ። የማዕከሉ አድራሻና ከባለቤቱ ኮድ ያስፈልግዎታል።',
+  ),
+  'hubAddress': ('Café hub address', 'የካፌው ማዕከል አድራሻ'),
+  'joinCodeLabel': ('Code from the owner', 'ከባለቤቱ የተሰጠ ኮድ'),
+  'errHubAddress': (
+    'Type the address the owner sees, e.g. 192.168.1.20',
+    'ባለቤቱ የሚያየውን አድራሻ ይጻፉ፣ ለምሳሌ 192.168.1.20',
+  ),
+  'errJoinCode': (
+    '12 letters or digits, as the owner sees them',
+    'ባለቤቱ እንደሚያየው 12 ፊደል ወይም አሃዝ',
+  ),
+  'joining': ('Joining…', 'በመቀላቀል ላይ…'),
+  'joinWrong': (
+    'That code is wrong, used or expired. Ask the owner for a new one.',
+    'ኮዱ የተሳሳተ፣ የተጠቀመበት ወይም ጊዜው ያለፈ ነው። ከባለቤቱ አዲስ ይጠይቁ።',
+  ),
+  'joinOffline': (
+    'Cannot reach the café hub. Check that both phones are on the café Wi-Fi.',
+    'የካፌውን ማዕከል ማግኘት አልተቻለም። ሁለቱም ስልኮች በካፌው ዋይ-ፋይ ላይ መሆናቸውን ያረጋግጡ።',
+  ),
+  'joinNotHub': (
+    'That address is not this café\'s hub. Check it with the owner.',
+    'ይህ አድራሻ የዚህ ካፌ ማዕከል አይደለም። ከባለቤቱ ጋር ያረጋግጡ።',
+  ),
+  'joinAlready': (
+    'This phone already belongs to a café.',
+    'ይህ ስልክ አስቀድሞ የአንድ ካፌ ነው።',
+  ),
+  'joinRemoved': (
+    'This phone was removed from the café. Ask the owner for a new code.',
+    'ይህ ስልክ ከካፌው ተወግዷል። ከባለቤቱ አዲስ ኮድ ይጠይቁ።',
+  ),
+  'joinedHello': (
+    'Welcome, {name}. Sign in with your PIN.',
+    'እንኳን ደህና መጡ፣ {name}። በፒንዎ ይግቡ።',
+  ),
+  'inviteGiveHub': (
+    'Give this code in person. On their phone: Bula → "Join a café", then the address and the code. It works once, for 10 minutes. On a phone already in the café: "I have an invite code".',
+    'ይህን ኮድ በአካል ይስጡ። በስልካቸው፦ ቡላ → «ካፌ ይቀላቀሉ»፣ ከዚያ አድራሻውና ኮዱ። አንድ ጊዜ ብቻ፣ ለ10 ደቂቃ ይሠራል። አስቀድሞ በካፌው ውስጥ ባለ ስልክ፦ «የግብዣ ኮድ አለኝ»።',
+  ),
+  'linkDemo': ('Demo · made-up data', 'ማሳያ · ምናባዊ መረጃ'),
+  'linkHub': (
+    'This phone is the café hub · staff phones can connect',
+    'ይህ ስልክ የካፌው ማዕከል ነው · የሠራተኛ ስልኮች መገናኘት ይችላሉ',
+  ),
+  'linkHubAlone': (
+    'This phone is the café hub · other phones cannot connect',
+    'ይህ ስልክ የካፌው ማዕከል ነው · ሌሎች ስልኮች መገናኘት አይችሉም',
+  ),
+  'linkLive': ('Connected to the café hub', 'ከካፌው ማዕከል ጋር ተገናኝቷል'),
+  'linkConnecting': ('Connecting to the café hub…', 'ከካፌው ማዕከል ጋር በመገናኘት ላይ…'),
+  'linkOffline': (
+    'Café hub not reachable · check the Wi-Fi · changes cannot be saved',
+    'የካፌው ማዕከል አይገኝም · ዋይ-ፋይውን ያረጋግጡ · ለውጦች አይቀመጡም',
+  ),
+  'linkRefused': ('This phone was removed from the café', 'ይህ ስልክ ከካፌው ተወግዷል'),
 };
 
 String tr(String key, String lang) {

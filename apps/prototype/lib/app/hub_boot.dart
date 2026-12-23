@@ -10,15 +10,20 @@ enum HubBootState {
 
   /// A hub is here, locked: the owner types the unlock phrase (D-16).
   locked,
+
+  /// A staff phone that joined a café hub: opens straight away.
+  paired,
 }
 
-/// The café hub, open on this device.
+/// The café, open on this device.
 class HubOpened {
-  const HubOpened(this.repo, this.ownerId);
+  const HubOpened(this.repo, this.personId);
   final RestaurantRepository repo;
 
-  /// The owner who created the café (signed in right after creating it).
-  final String ownerId;
+  /// Who to sign in right after creating or joining (they just chose their
+  /// PIN): the owner on the hub phone, the joined person on a staff phone.
+  /// After an unlock, the café's owner.
+  final String personId;
 }
 
 /// Creates or unlocks the hub that runs on this device.
@@ -41,6 +46,27 @@ abstract interface class HubBoot {
 
   /// Opens the hub after a restart. Null when the phrase is wrong.
   Future<HubOpened?> unlock(String phrase, {required String? Function() actor});
+
+  /// Joins this phone to the café hub at [address] ("192.168.1.20", or
+  /// with ":port") with the code the owner gave, and keeps [pin] for that
+  /// person here. Throws [JoinFailed] with a strings.dart key.
+  Future<HubOpened> join({
+    required String address,
+    required String code,
+    required String pin,
+    required String? Function() actor,
+  });
+
+  /// Opens a staff phone that already joined.
+  Future<HubOpened> openPaired({required String? Function() actor});
+}
+
+/// Joining failed; [key] names the message in strings.dart.
+class JoinFailed implements Exception {
+  const JoinFailed(this.key);
+  final String key;
+  @override
+  String toString() => 'JoinFailed($key)';
 }
 
 /// The smallest unlock phrase accepted.

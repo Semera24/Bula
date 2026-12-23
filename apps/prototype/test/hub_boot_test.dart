@@ -70,7 +70,7 @@ void main() {
     final o = await create();
     expect(await boot().check(), HubBootState.locked);
     final repo = o.repo;
-    expect(repo.staff.single.id, o.ownerId);
+    expect(repo.staff.single.id, o.personId);
     expect(repo.staff.single.role, StaffRole.owner);
     expect(repo.restaurantName, 'Made-up Café');
     expect(repo.needsSetup, isTrue);
@@ -102,15 +102,15 @@ void main() {
     expect(await boot().unlock('not the phrase!', actor: () => who), isNull);
     final o = await boot().unlock(phrase, actor: () => who);
     expect(o, isNotNull);
-    expect(o!.ownerId, first.ownerId);
+    expect(o!.personId, first.personId);
     expect(o.repo.staff.single.name.en, 'Made-up Owner');
   });
 
   test('PINs are checked on the device, under the unlock key', () async {
     await create();
     final o = (await boot().unlock(phrase, actor: () => who))!;
-    expect(o.repo.checkPin(o.ownerId, pin, now: now).ok, isTrue);
-    expect(o.repo.checkPin(o.ownerId, '1357', now: now).ok, isFalse);
+    expect(o.repo.checkPin(o.personId, pin, now: now).ok, isTrue);
+    expect(o.repo.checkPin(o.personId, '1357', now: now).ok, isFalse);
     expect(o.repo.checkPin('someone-else', pin, now: now).ok, isFalse);
   });
 
@@ -145,7 +145,7 @@ void main() {
     expect(repo.refusals.single.message, 'Sign in first.');
     expect(repo.needsSetup, isTrue);
 
-    who = o.ownerId;
+    who = o.personId;
     repo.completeSetup(setup());
     expect(repo.refusals, hasLength(1));
     expect(repo.needsSetup, isFalse);
@@ -170,7 +170,7 @@ void main() {
 
   test('a renamed café keeps its new name after a restart', () async {
     final o = await create();
-    who = o.ownerId;
+    who = o.personId;
     o.repo.completeSetup(
       CafeSetup(
         name: 'Made-up Bet',
@@ -188,14 +188,14 @@ void main() {
 
   test('orders work on the new café', () async {
     final o = await create();
-    who = o.ownerId;
+    who = o.personId;
     final repo = o.repo..completeSetup(setup());
     final t = repo.tables.first;
-    repo.seatTable(t.id, 2, o.ownerId);
+    repo.seatTable(t.id, 2, o.personId);
     final item = repo.menu.first;
     repo.submitOrder(
       tableId: t.id,
-      waiterId: o.ownerId,
+      waiterId: o.personId,
       lines: [OrderLine(item, 2)],
     );
     expect(repo.refusals, isEmpty);

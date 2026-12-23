@@ -32,10 +32,15 @@ class MainActivity : FlutterActivity() {
         // not backed up: allowBackup is off, D-39).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bula/storage")
             .setMethodCallHandler { call, result ->
-                if (call.method == "filesDir") {
-                    result.success(filesDir.absolutePath)
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "filesDir" -> result.success(filesDir.absolutePath)
+                    // The hub phone's TLS certificate, made once (HubCert.java).
+                    "makeHubCert" -> try {
+                        result.success(HubCert.make("bula-hub").toList())
+                    } catch (e: Exception) {
+                        result.error("cert_failed", e.javaClass.simpleName, null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bula/alert_sound")

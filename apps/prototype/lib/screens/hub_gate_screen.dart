@@ -12,9 +12,16 @@ import '../app/hub_boot.dart';
 import '../app/scope.dart';
 import '../app/strings.dart';
 import '../app/theme.dart';
+import '../domain/models.dart' show isHubJoinCode;
 import 'register_screen.dart' show weakPin;
 
-typedef OnHubOpened = void Function(HubOpened o, {required bool created});
+/// The café is open: show [route]; [signIn] the person who just chose
+/// their PIN (the owner after creating the café).
+typedef OnHubOpened = void Function(
+  HubOpened o, {
+  required String route,
+  bool signIn,
+});
 
 class HubGateApp extends StatefulWidget {
   const HubGateApp({
@@ -63,7 +70,12 @@ class _HubGateAppState extends State<HubGateApp> {
           null => const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           ),
-          HubBootState.fresh => HubCreateScreen(
+          HubBootState.fresh => HubChooseScreen(
+            boot: widget.boot,
+            session: widget.session,
+            onOpened: widget.onOpened,
+          ),
+          HubBootState.paired => _OpenPaired(
             boot: widget.boot,
             session: widget.session,
             onOpened: widget.onOpened,
@@ -82,6 +94,250 @@ class _HubGateAppState extends State<HubGateApp> {
 String _short(Object? e) {
   final s = '$e';
   return s.length > 140 ? '${s.substring(0, 140)}…' : s;
+}
+
+/// First start: is this the café's main phone (the hub) or a staff phone?
+class HubChooseScreen extends StatelessWidget {
+  const HubChooseScreen({
+    super.key,
+    required this.boot,
+    required this.session,
+    required this.onOpened,
+  });
+  final HubBoot boot;
+  final SessionState session;
+  final OnHubOpened onOpened;
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String k) => tr(k, session.lang);
+    Widget choice(
+      String key,
+      IconData icon,
+      String title,
+      String sub,
+      Widget next,
+    ) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: ListTile(
+          key: Key(key),
+          contentPadding: const EdgeInsets.all(14),
+          leading: Icon(icon, color: BulaColors.brand, size: 34),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          subtitle: Text(sub),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => next)),
+        ),
+      ),
+    );
+    return _Page(
+      session: session,
+      title: t('gateTitle'),
+      intro: t('gateSub'),
+      icon: Icons.storefront_rounded,
+      children: [
+        choice(
+          'gate-hub',
+          Icons.router_rounded,
+          t('gateHub'),
+          t('gateHubSub'),
+          HubCreateScreen(boot: boot, session: session, onOpened: onOpened),
+        ),
+        choice(
+          'gate-join',
+          Icons.phone_android_rounded,
+          t('gateJoin'),
+          t('gateJoinSub'),
+          HubJoinScreen(boot: boot, session: session, onOpened: onOpened),
+        ),
+      ],
+    );
+  }
+}
+
+/// A staff phone joins the café hub: its address, the owner's code, and
+/// this person's own PIN.
+class HubJoinScreen extends StatefulWidget {
+  const HubJoinScreen({
+    super.key,
+    required this.boot,
+    required this.session,
+    required this.onOpened,
+  });
+  final HubBoot boot;
+  final SessionState session;
+  final OnHubOpened onOpened;
+
+  @override
+  State<HubJoinScreen> createState() => _HubJoinScreenState();
+}
+
+class _HubJoinScreenState extends State<HubJoinScreen> {
+  final form = GlobalKey<FormState>();
+  final address = TextEditingController();
+  final code = TextEditingController();
+  final pin = TextEditingController();
+  final pin2 = TextEditingController();
+  var busy = false;
+  String? error;
+
+  String t(String k) => tr(k, widget.session.lang);
+
+  @override
+  void dispose() {
+    for (final c in [address, code, pin, pin2]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _join() async {
+    if (!form.currentState!.validate()) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final o = await widget.boot.join(
+        address: address.text,
+        code: code.text,
+        pin: pin.text,
+        actor: () => widget.session.staffId,
+      );
+      widget.onOpened(o, route: '/login');
+    } on JoinFailed catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = t(e.key);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = t('hubFailed').replaceAll('{e}', _short(e));
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _Page(
+    session: widget.session,
+    title: t('gateJoin'),
+    intro: t('gateJoinSub'),
+    icon: Icons.phone_android_rounded,
+    children: [
+      Form(
+        key: form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _field(
+              'join-address',
+              address,
+              t('hubAddress'),
+              (v) =>
+                  RegExp(r'^[0-9A-Za-z.\-]+(:\d{1,5})?$')
+                      .hasMatch((v ?? '').trim())
+                  ? null
+                  : t('errHubAddress'),
+              keyboard: TextInputType.url,
+            ),
+            _field(
+              'join-hub-code',
+              code,
+              t('joinCodeLabel'),
+              (v) => isHubJoinCode(v ?? '') ? null : t('errJoinCode'),
+              caps: true,
+            ),
+            _field(
+              'join-hub-pin',
+              pin,
+              t('newPin'),
+              (v) => weakPin(v ?? '') ? t('errPin') : null,
+              pinField: true,
+            ),
+            _field(
+              'join-hub-pin2',
+              pin2,
+              t('newPinAgain'),
+              (v) => v == pin.text ? null : t('errPinMatch'),
+              pinField: true,
+            ),
+            if (error != null) _Error(error!),
+            FilledButton.icon(
+              key: const Key('join-hub'),
+              onPressed: busy ? null : _join,
+              icon: busy
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.login_rounded),
+              label: Text(t(busy ? 'joining' : 'joinBtn')),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// A staff phone that joined before: opens at once (sign-in next).
+class _OpenPaired extends StatefulWidget {
+  const _OpenPaired({
+    required this.boot,
+    required this.session,
+    required this.onOpened,
+  });
+  final HubBoot boot;
+  final SessionState session;
+  final OnHubOpened onOpened;
+  @override
+  State<_OpenPaired> createState() => _OpenPairedState();
+}
+
+class _OpenPairedState extends State<_OpenPaired> {
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.boot
+        .openPaired(actor: () => widget.session.staffId)
+        .then(
+          (o) => widget.onOpened(o, route: '/login'),
+          onError: (Object e) {
+            if (mounted) {
+              setState(
+                () => error = tr(
+                  'hubFailed',
+                  widget.session.lang,
+                ).replaceAll('{e}', _short(e)),
+              );
+            }
+          },
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) => error == null
+      ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+      : _Page(
+          session: widget.session,
+          title: tr('gateJoin', widget.session.lang),
+          intro: error!,
+          icon: Icons.error_outline_rounded,
+          children: const [],
+        );
 }
 
 /// First start: the owner, the café and the unlock phrase.
@@ -137,7 +393,7 @@ class _HubCreateScreenState extends State<HubCreateScreen> {
         cafeName: cafe.text,
         area: area.text,
       );
-      widget.onOpened(o, created: true);
+      widget.onOpened(o, route: '/onboarding', signIn: true);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -270,7 +526,7 @@ class _HubUnlockScreenState extends State<HubUnlockScreen> {
       );
       if (o != null) {
         phrase.clear();
-        widget.onOpened(o, created: false);
+        widget.onOpened(o, route: o.repo.needsSetup ? '/onboarding' : '/login');
         return;
       }
       if (mounted) {
@@ -327,6 +583,8 @@ Widget _field(
   FormFieldValidator<String>? validator, {
   bool pinField = false,
   bool secret = false,
+  bool caps = false,
+  TextInputType? keyboard,
   ValueChanged<String>? onSubmitted,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 14),
@@ -334,7 +592,10 @@ Widget _field(
     key: Key(key),
     controller: c,
     obscureText: pinField || secret,
-    keyboardType: pinField ? TextInputType.number : null,
+    keyboardType: pinField ? TextInputType.number : keyboard,
+    textCapitalization: caps
+        ? TextCapitalization.characters
+        : TextCapitalization.none,
     maxLength: pinField ? 4 : null,
     inputFormatters: pinField ? [FilteringTextInputFormatter.digitsOnly] : null,
     enableSuggestions: !(pinField || secret),

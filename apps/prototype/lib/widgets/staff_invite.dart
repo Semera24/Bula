@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,32 +5,32 @@ import '../app/scope.dart';
 import '../app/theme.dart';
 import '../domain/models.dart';
 
-/// The guest-code alphabet the join screen accepts: no 0/O/1/I/L to misread.
-const inviteAlphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-
-/// A new 6-character invite code.
-String newInviteCode([Random? random]) {
-  final r = random ?? Random.secure();
-  return String.fromCharCodes([
-    for (var i = 0; i < 6; i++)
-      inviteAlphabet.codeUnitAt(r.nextInt(inviteAlphabet.length)),
-  ]);
-}
+export '../domain/models.dart' show inviteAlphabet, newInviteCode;
 
 /// "Add staff": the owner names the person and picks a role, then gives
-/// them a one-time invite code. They open Bula, tap "I have an invite
-/// code" and choose their own PIN; nobody else ever sees it. [forName] set:
-/// a new code for someone already on the team (forgot their PIN).
+/// them a one-time code. They open Bula, tap "I have an invite code" (or,
+/// on a new phone in hub mode, "Join a café") and choose their own PIN;
+/// nobody else ever sees it. [forStaff] set: a new code for someone already
+/// on the team (a new phone, or they forgot their PIN).
 ///
-/// Prototype: the code is shown but not stored; the hub will keep it, for
-/// 48 hours, once staff accounts move there.
-Future<void> showAddStaff(BuildContext context, {String? forName}) async {
+/// The code comes from the repository: in hub mode the café hub keeps it
+/// (12 letters, once, 10 minutes); the demo makes a 6-letter one it does
+/// not keep.
+Future<void> showAddStaff(BuildContext context, {StaffMember? forStaff}) async {
   final made = await showDialog<(String, StaffRole)>(
     context: context,
-    builder: (_) => _AddStaffDialog(forName: forName),
+    builder: (_) => _AddStaffDialog(
+      forName: forStaff == null ? null : context.b(forStaff.name),
+    ),
   );
   if (made == null || !context.mounted) return;
-  final code = newInviteCode();
+  final repo = context.repo;
+  final invite = forStaff == null
+      ? repo.addStaff(made.$1, made.$2)
+      : repo.newInvite(forStaff.id);
+  // Refused: the app shows the reason.
+  if (invite == null || !context.mounted) return;
+  final hub = invite.hubAddresses.isNotEmpty;
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -41,14 +39,14 @@ Future<void> showAddStaff(BuildContext context, {String? forName}) async {
         color: BulaColors.brand,
         size: 34,
       ),
-      title: Text(made.$1),
+      title: Text(invite.staffName),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (forName == null)
+              if (forStaff == null)
                 Text(
                   roleLabel(context, made.$2),
                   style: const TextStyle(color: BulaColors.muted),
@@ -63,26 +61,48 @@ Future<void> showAddStaff(BuildContext context, {String? forName}) async {
                   color: BulaColors.brand.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: SelectableText(
-                  code,
-                  key: const Key('invite-code'),
-                  style: const TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 8,
-                    color: BulaColors.brand,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SelectableText(
+                    invite.code,
+                    key: const Key('invite-code'),
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: hub ? 3 : 8,
+                      color: BulaColors.brand,
+                    ),
                   ),
                 ),
               ),
+              if (hub) ...[
+                const SizedBox(height: 12),
+                Text(
+                  context.t('hubAddress'),
+                  style: const TextStyle(color: BulaColors.muted),
+                ),
+                for (final a in invite.hubAddresses)
+                  SelectableText(
+                    a,
+                    key: Key('invite-address-$a'),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
               const SizedBox(height: 14),
-              Text(context.t('inviteGive'), textAlign: TextAlign.center),
+              Text(
+                context.t(hub ? 'inviteGiveHub' : 'inviteGive'),
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),
       ),
       actions: [
         TextButton.icon(
-          onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+          onPressed: () => Clipboard.setData(ClipboardData(text: invite.code)),
           icon: const Icon(Icons.copy_rounded, size: 18),
           label: Text(context.t('copy')),
         ),

@@ -1,5 +1,6 @@
 // Domain types used by the screens. Pure Dart: no Flutter, no demo data.
 // Money is always integer santim (1 birr = 100 santim).
+import 'dart:math';
 
 enum StaffRole { waiter, cashier, kitchen, owner }
 
@@ -566,3 +567,80 @@ class CafeSetup {
   final List<SetupItem> menu;
   final TaxSettings tax;
 }
+
+/// A one-time code for one person, to join the café on a phone.
+class StaffInvite {
+  const StaffInvite({
+    required this.staffId,
+    required this.staffName,
+    required this.code,
+    this.hubAddresses = const [],
+    this.validFor,
+  });
+  final String staffId;
+  final String staffName;
+
+  /// As shown to the owner ("K7QF-2MXP-9TZD"; the demo: 6 letters).
+  final String code;
+
+  /// Where a new phone finds the café hub (hub mode), e.g. "192.168.1.20".
+  final List<String> hubAddresses;
+  final Duration? validFor;
+}
+
+/// What happened when someone typed their code on this phone.
+class JoinOutcome {
+  const JoinOutcome.joined(String this.staffId, String this.staffName)
+    : problem = null;
+  const JoinOutcome.failed(String this.problem)
+    : staffId = null,
+      staffName = null;
+  final String? staffId;
+  final String? staffName;
+
+  /// A strings.dart key ('joinWrong', 'joinOffline', …) when it failed.
+  final String? problem;
+  bool get ok => problem == null;
+}
+
+/// How this phone reaches the café's records, for the status strip.
+enum HubConnection {
+  /// Made-up data.
+  demo,
+
+  /// This phone is the café hub, and other phones can connect.
+  hub,
+
+  /// This phone is the café hub, but other phones cannot connect.
+  hubAlone,
+
+  /// Connected to the café hub.
+  live,
+
+  /// Trying to reach the café hub.
+  connecting,
+
+  /// The café hub cannot be reached (Wi-Fi, or the hub phone is off).
+  offline,
+
+  /// The café removed this phone: join again.
+  refused,
+}
+
+/// The letters a join code uses: no 0/O/1/I/L to misread.
+const inviteAlphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+/// A demo invite code: 6 letters (hub mode uses the hub's 12-letter codes).
+String newInviteCode([Random? random]) {
+  final r = random ?? Random.secure();
+  return String.fromCharCodes([
+    for (var i = 0; i < 6; i++)
+      inviteAlphabet.codeUnitAt(r.nextInt(inviteAlphabet.length)),
+  ]);
+}
+
+/// A hub join code as typed: 12 letters from the clear alphabet, dashes and
+/// spaces allowed.
+bool isHubJoinCode(String typed) =>
+    RegExp(r'^[2-9A-HJKMNP-Z]{12}$')
+        .hasMatch(typed.toUpperCase().replaceAll(RegExp(r'[\s\-_.]'), ''));

@@ -14,6 +14,7 @@ export 'src/key_derivation.dart';
 export 'src/lan_client.dart';
 export 'src/lan_server.dart';
 export 'src/mirror.dart';
+export 'src/pairing.dart';
 export 'src/money.dart';
 export 'src/receipt.dart';
 export 'src/report.dart';

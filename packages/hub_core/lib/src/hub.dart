@@ -477,6 +477,10 @@ class Hub {
       switch (r['k']) {
         case 'boot':
           _bootCount++;
+        case 'device':
+          _addDevice(
+            DeviceRecord.fromJson(r['device']! as Map<String, Object?>),
+          );
         case 'cmd':
           final result = CommandResult.fromJson(
             r['result']! as Map<String, Object?>,
@@ -496,6 +500,29 @@ class Hub {
           );
       }
     }
+  }
+
+  /// Adds a phone that joined after genesis (stage 3, D-44). Its record,
+  /// with the token hash, is kept by the store outside the events; the
+  /// event `device.paired` (label and role only) goes to the registry and
+  /// the cloud like a genesis device's.
+  void pairDevice(DeviceRecord d) {
+    if (_devicesById.containsKey(d.id) || _actors.containsKey(d.id)) {
+      throw ArgumentError('id ${d.id} already in use');
+    }
+    if (_devicesByTokenHash.containsKey(d.tokenHash)) {
+      throw ArgumentError('token already in use');
+    }
+    if (d.tenantId != tenantId || d.branchId != branchId) {
+      throw ArgumentError('device belongs to another café');
+    }
+    _journal.append({'k': 'device', 'device': d.toJson()});
+    _addDevice(d);
+    _commitSystem('device.paired', d.id, {
+      'label': d.label ?? d.id,
+      'role': d.role.name,
+      'revoked': d.revoked,
+    });
   }
 
   /// The device with [id] (or null). For the hub phone's own screens, which

@@ -1,10 +1,17 @@
 // How the hub-backed store reaches the café hub.
 //
-// Stage 2a has one kind: [LocalHubPort], for the device that runs the hub
-// itself (and for tests). Commands are decided at once, so the screens'
-// synchronous actions see the result immediately. Devices that reach the
-// hub over Wi-Fi get their own port in stage 2b.
+// [LocalHubPort]: the hub runs in this process (the café hub phone, and
+// tests); commands are decided at once. [RemoteHubPort] (remote_port.dart):
+// a staff phone over Wi-Fi; commands are decided on the phone first, shown
+// at once, and taken back if the hub refuses them ([lateRefusals]).
 import 'package:hub_core/hub_core.dart';
+
+/// A change the screens were told was done, that the hub then refused.
+class LateRefusal {
+  const LateRefusal(this.cmd, this.result);
+  final CommandEnvelope cmd;
+  final CommandResult result;
+}
 
 abstract interface class HubPort {
   String get tenantId;
@@ -24,6 +31,13 @@ abstract interface class HubPort {
 
   /// Every committed change, as it happens.
   Stream<HubEvent> get events;
+
+  /// Changes with no event: a fresh copy loaded, the connection changed, or
+  /// a guess taken back.
+  Stream<void> get changed;
+
+  /// Changes taken back because the hub refused them after all.
+  Stream<LateRefusal> get lateRefusals;
 
   /// The hub's clock.
   DateTime now();
@@ -53,6 +67,10 @@ class LocalHubPort implements HubPort {
       hub.handle(cmd, authDevice: device);
   @override
   Stream<HubEvent> get events => hub.events;
+  @override
+  Stream<void> get changed => const Stream.empty();
+  @override
+  Stream<LateRefusal> get lateRefusals => const Stream.empty();
   @override
   DateTime now() => _clock();
 }

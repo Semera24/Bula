@@ -46,6 +46,10 @@ Money stays integer santim inside event data. `totalOrderSantim()` sums it with 
 
 The menu, table, tax, visit, order, order line and payment tables, generated from `lib/src/schema.dart`. The cloud gets the same tables. They are written in the same transaction as the event, and on open they are checked row by row against a replay of the events. See `docs/DATABASE_AND_SYNC.md`.
 
+### Schema v5 (stage 3): paired phones and the hub's own secrets
+
+`paired_device` holds phones that joined over Wi-Fi (id, label, role, café, the hash of the device token, revoked). It is kept outside `event`: the `device.paired` event carries label and role only, so the token hash never reaches a snapshot, the stream or the cloud. The journal record kind is `device`; on open, paired phones are loaded after the boots and before the commands. `local_secret` holds the hub phone's TLS certificate and key (`secret` / `putSecret`), inside the encrypted file. See D-44.
+
 ### Guarantees
 
 - **One transaction per command.** The event, the idempotency row and the projection commit together or not at all. Tested by forcing a failing insert: nothing partial remains.

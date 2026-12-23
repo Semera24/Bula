@@ -51,6 +51,21 @@ class _Recording implements HubBoot {
     String phrase, {
     required String? Function() actor,
   }) async => opened = await inner.unlock(phrase, actor: actor);
+  @override
+  Future<HubOpened> join({
+    required String address,
+    required String code,
+    required String pin,
+    required String? Function() actor,
+  }) async => opened = await inner.join(
+    address: address,
+    code: code,
+    pin: pin,
+    actor: actor,
+  );
+  @override
+  Future<HubOpened> openPaired({required String? Function() actor}) async =>
+      opened = await inner.openPaired(actor: actor);
 }
 
 /// Lets real work (files, the key isolate) finish, pumping frames, until
@@ -92,7 +107,15 @@ void main() {
   testWidgets('first start: create the café, set it up, land on the owner '
       'screen', (t) async {
     await start(t);
-    expect(find.byKey(const Key('hub-create')), findsOneWidget);
+    // A new phone first asks: start the café here, or join one.
+    expect(find.byKey(const Key('gate-join')), findsOneWidget);
+    await t.tap(find.byKey(const Key('gate-hub')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('hub-owner')), findsOneWidget);
+    expect(
+      find.byKey(const Key('hub-create'), skipOffstage: false),
+      findsOneWidget,
+    );
     for (final (k, v) in [
       ('hub-owner', 'Made-up Owner'),
       ('hub-cafe', 'Made-up Café'),
@@ -178,8 +201,8 @@ void main() {
     await settle(t, find.byType(LoginScreen));
 
     final o = boot.opened!;
-    AppScope.of(t.element(find.byType(LoginScreen))).session.signIn(o.ownerId);
-    o.repo.addTip(o.ownerId, 1000, digital: false);
+    AppScope.of(t.element(find.byType(LoginScreen))).session.signIn(o.personId);
+    o.repo.addTip(o.personId, 1000, digital: false);
     await t.pump();
     expect(find.byKey(const Key('refusal')), findsOneWidget);
     expect(find.textContaining('Not done'), findsOneWidget);

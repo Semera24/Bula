@@ -529,8 +529,7 @@ class _StaffAdmin extends StatelessWidget {
                 if (s.role != StaffRole.owner)
                   IconButton(
                     tooltip: context.t('resetPin'),
-                    onPressed: () =>
-                        showAddStaff(context, forName: context.b(s.name)),
+                    onPressed: () => showAddStaff(context, forStaff: s),
                     icon: const Icon(Icons.pin_rounded),
                   ),
               ],

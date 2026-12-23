@@ -136,4 +136,20 @@ abstract interface class RestaurantRepository implements Listenable {
   /// Writes the owner's first-run choices (tables, menu, tax, name). Sent in
   /// the signed-in owner's name. The demo ignores it.
   void completeSetup(CafeSetup setup);
+
+  /// Adds a person with [role] and makes them a one-time code to join on
+  /// their phone. Null when refused (the reason is in [refusals]). Hub mode:
+  /// on the café hub phone only.
+  StaffInvite? addStaff(String name, StaffRole role);
+
+  /// A new code for someone already on the team (a new phone, or they
+  /// forgot their PIN). Null when refused.
+  StaffInvite? newInvite(String staffId);
+
+  /// Someone types the code they were given, on this phone, and chooses a
+  /// PIN. The PIN stays on this phone (D-42).
+  Future<JoinOutcome> joinHere(String code, String pin);
+
+  /// How this phone reaches the café's records.
+  HubConnection get connection;
 }

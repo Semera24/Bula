@@ -24,7 +24,21 @@ void main() {
     expect(hubMigrations[1], hubDomainMigration(1));
     expect(hubMigrations[2], hubDomainMigration(2));
     expect(hubMigrations[3], hubDomainMigration(3));
-    expect(hubMigrations, hasLength(1 + domainSchemaVersion));
+    // v1 and v5 are the hub's own tables (journal; paired phones and its
+    // secrets, D-44); every business schema version has one migration.
+    final domain = [
+      for (final m in hubMigrations)
+        if (m.any(
+          (sql) =>
+              sql.contains('customer_order') ||
+              sql.contains('staff_member') ||
+              sql.contains('bill_adjustment'),
+        ))
+          m,
+    ];
+    expect(domain, hasLength(domainSchemaVersion));
+    expect(hubMigrations[4].join(), contains('paired_device'));
+    expect(hubMigrations, hasLength(2 + domainSchemaVersion));
   });
 
   test('RBAC reference tables hold exactly the matrix in authz.dart', () {

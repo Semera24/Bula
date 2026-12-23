@@ -130,6 +130,15 @@ class HubMirror {
 
   /// Current revision of [id] in any table (0 when unknown): the
   /// `expected_revision` for a command that changes it.
+  /// The entity [id] in any table, or null.
+  MirrorEntity? find(String id) {
+    for (final t in _tables.values) {
+      final e = t[id];
+      if (e != null) return e;
+    }
+    return null;
+  }
+
   int revisionOf(String id) {
     for (final t in _tables.values) {
       final e = t[id];

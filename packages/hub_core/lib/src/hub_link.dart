@@ -52,6 +52,10 @@ class HubLink {
   Stream<void> get changes => _changes.stream;
   final _changes = StreamController<void>.broadcast();
 
+  /// Each hub event the mirror applied, as it arrives (for alerts).
+  Stream<HubEvent> get events => _events.stream;
+  final _events = StreamController<HubEvent>.broadcast();
+
   /// Times a fresh snapshot was loaded (the first load included).
   int get snapshots => _snapshots;
   int _snapshots = 0;
@@ -97,6 +101,7 @@ class HubLink {
   Future<void> dispose() async {
     await stop();
     await _changes.close();
+    await _events.close();
   }
 
   void _set(LinkState s) {
@@ -142,7 +147,9 @@ class HubLink {
           }
           if (msg['kind'] != 'event') continue;
           try {
-            if (mirror.apply(HubEvent.fromJson(msg)) && !_changes.isClosed) {
+            final e = HubEvent.fromJson(msg);
+            if (mirror.apply(e) && !_changes.isClosed) {
+              _events.add(e);
               _changes.add(null);
             }
           } on MirrorReset {

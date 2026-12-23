@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'command.dart';
+import 'pairing.dart' show JoinException;
 
 /// SHA-256 (hex) of a certificate's DER bytes: the value pinned at pairing.
 String certificatePin(X509Certificate cert) =>
@@ -130,6 +131,27 @@ class LanClient {
       throw const FormatException('not an object');
     }
     return json;
+  }
+
+  /// Adds another person on this (paired) phone with the code the owner
+  /// gave them. Returns (staff id, staff name); throws [JoinException]
+  /// ('wrong_code', 'unauthenticated', …) when the hub says no.
+  Future<(String, String)> redeemJoinCode(String code) async {
+    final req = await _http.postUrl(baseUri.resolve('/v1/join'));
+    req.headers
+      ..set(HttpHeaders.authorizationHeader, 'Bearer $deviceToken')
+      ..contentType = ContentType.json;
+    req.write(jsonEncode({'code': code}));
+    final res = await req.close().timeout(requestTimeout);
+    final json = jsonDecode(await utf8.decodeStream(res));
+    if (json is! Map<String, Object?>) {
+      throw const FormatException('not an object');
+    }
+    final id = json['staff_id'], name = json['staff_name'];
+    if (res.statusCode != 200 || id is! String || name is! String) {
+      throw JoinException('${json['status'] ?? res.statusCode}');
+    }
+    return (id, name);
   }
 
   /// Opens the event stream from [afterSeq].

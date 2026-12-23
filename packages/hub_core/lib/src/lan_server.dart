@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'authz.dart';
 import 'command.dart';
 import 'hub.dart';
 import 'lan_client.dart';
+import 'pairing.dart';
 
 /// HTTPS (or plain HTTP in tests) + WebSocket server in front of a [Hub].
 ///
@@ -15,11 +17,23 @@ import 'lan_client.dart';
 ///   POST /v1/commands           Bearer device token; body = command envelope
 ///   GET  /v1/stats              Bearer
 ///   GET  /v1/stream?after_seq=N Bearer; WebSocket of role-filtered events
+///   POST /v1/join               a new phone joins with a code-bound proof
+///                               (no token yet), or a paired phone (Bearer)
+///                               adds a person with a code (pairing.dart)
 class LanServer {
-  LanServer._(this.hub, this._server);
+  LanServer._(this.hub, this._server, this.joins, this._pin, this._about);
 
   final Hub hub;
   final HttpServer _server;
+
+  /// Codes the owner made; null: no phone can join through this server.
+  final JoinCodes? joins;
+
+  /// This server's certificate pin (SHA-256 of its DER), with TLS.
+  final String? _pin;
+
+  /// Extra facts a joining phone is told (the café's name and area).
+  final Map<String, String> Function()? _about;
   final Set<WebSocket> _sockets = {};
 
   int get port => _server.port;
@@ -40,6 +54,8 @@ class LanServer {
     SecurityContext? tls,
     String? selfCheckPin,
     Duration selfCheckLimit = const Duration(seconds: 10),
+    JoinCodes? joins,
+    Map<String, String> Function()? about,
   }) async {
     if (tls != null && selfCheckPin == null) {
       throw ArgumentError('selfCheckPin is required with tls');
@@ -48,7 +64,13 @@ class LanServer {
         ? await HttpServer.bind(address, port, shared: false)
         : await HttpServer.bindSecure(address, port, tls);
     server.autoCompress = false;
-    final lan = LanServer._(hub, server);
+    final lan = LanServer._(
+      hub,
+      server,
+      joins,
+      tls == null ? null : selfCheckPin,
+      about,
+    );
     server.listen((req) => unawaited(lan._handle(req)), onError: (Object _) {});
     try {
       await lan._selfCheck(address, tls != null, selfCheckPin, selfCheckLimit);
@@ -134,6 +156,9 @@ class LanServer {
       if (!hub.ready) {
         return await _json(req, 503, {'status': 'not_ready'});
       }
+      if (req.method == 'POST' && path == '/v1/join') {
+        return await _join(req);
+      }
       final device = _auth(req);
       if (device == null) {
         return await _json(req, 401, {'status': 'unauthenticated'});
@@ -173,6 +198,86 @@ class LanServer {
         await _json(req, 500, {'status': 'error'});
       } catch (_) {}
     }
+  }
+
+  static final _random = Random.secure();
+
+  static String _randomId(int bytes) => [
+    for (var i = 0; i < bytes; i++)
+      _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+
+  Future<Map<String, Object?>?> _smallBody(HttpRequest req) async {
+    final chunks = <int>[];
+    await for (final c in req) {
+      chunks.addAll(c);
+      if (chunks.length > 4096) return null;
+    }
+    try {
+      final j = jsonDecode(utf8.decode(chunks));
+      return j is Map<String, Object?> ? j : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> _join(HttpRequest req) async {
+    final joins = this.joins;
+    if (joins == null) return _json(req, 404, {'status': 'not_found'});
+    final body = await _smallBody(req);
+    if (body == null) return _json(req, 400, {'status': 'invalid'});
+    Map<String, Object?> who(JoinCode c) => {
+      'staff_id': c.staffId,
+      'staff_name': hub.actor(c.staffId)?.name ?? c.staffId,
+    };
+    // A paired phone adds another person: the code goes over the pinned
+    // connection it already trusts.
+    if (req.headers.value(HttpHeaders.authorizationHeader) != null) {
+      final device = _auth(req);
+      if (device == null) {
+        return _json(req, 401, {'status': 'unauthenticated'});
+      }
+      if (device.revoked) {
+        return _json(req, 403, {'status': CommandStatus.deviceRevoked.name});
+      }
+      final code = body['code'];
+      final c = code is String ? joins.redeem(code) : null;
+      if (c == null) return _json(req, 403, {'status': 'wrong_code'});
+      return _json(req, 200, who(c));
+    }
+    // A new phone: needs TLS, so the proof can name this certificate.
+    final pin = _pin;
+    final nonce = body['nonce'], proof = body['proof'];
+    if (pin == null || nonce is! String || proof is! String) {
+      return _json(req, 400, {'status': 'invalid'});
+    }
+    final c = joins.redeemProof(proof, pin, nonce);
+    if (c == null) return _json(req, 403, {'status': 'wrong_code'});
+    final label = body['label'];
+    final token = base64Url.encode([
+      for (var i = 0; i < 32; i++) _random.nextInt(256),
+    ]);
+    final device = DeviceRecord(
+      id: 'device-${_randomId(6)}',
+      label: label is String && label.trim().isNotEmpty
+          ? label.trim().substring(0, min(40, label.trim().length))
+          : 'Staff phone',
+      tenantId: hub.tenantId,
+      branchId: hub.branchId,
+      role: c.deviceRole,
+      tokenHash: Hub.hashToken(token),
+    );
+    hub.pairDevice(device);
+    return _json(req, 200, {
+      'device_id': device.id,
+      'token': token,
+      'hub_id': hub.hubId,
+      'tenant_id': hub.tenantId,
+      'branch_id': hub.branchId,
+      ...who(c),
+      ...?_about?.call(),
+      'proof': hubJoinProof(c.code, pin, nonce),
+    });
   }
 
   Future<void> _stream(HttpRequest req, DeviceRecord device, int after) async {

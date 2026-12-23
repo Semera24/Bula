@@ -17,6 +17,7 @@ import 'package:hub_core/hub_core.dart' as hc;
 import '../domain/models.dart';
 import '../domain/restaurant_repository.dart';
 import 'hub_port.dart';
+import 'hub_side.dart';
 
 class HubRestaurantStore extends ChangeNotifier
     implements RestaurantRepository {
@@ -27,9 +28,34 @@ class HubRestaurantStore extends ChangeNotifier
     required this.restaurantArea,
     required this.verifyPin,
     this.onProfile,
+    this.side,
   }) {
     _sub = port.events.listen(_onEvent);
+    _changedSub = port.changed.listen((_) => notifyListeners());
+    _lateSub = port.lateRefusals.listen(
+      (l) => _refuse(
+        _actionFor(l.cmd.type),
+        l.result.message ?? l.result.status.name,
+      ),
+    );
   }
+
+  /// Hub phone or staff phone; null in tests of the store alone.
+  final HubSide? side;
+  late final StreamSubscription<void> _changedSub;
+  late final StreamSubscription<LateRefusal> _lateSub;
+
+  static String _actionFor(String type) => switch (type.split('.').first) {
+    'visit' => 'Table',
+    'order' => 'Order',
+    'payment' => 'Payment',
+    'adjustment' => 'Bill',
+    'menu_item' || 'menu_category' => 'Menu',
+    'staff' => 'Staff',
+    'tax_setting' => 'Tax',
+    'dining_table' => 'Tables',
+    _ => type,
+  };
 
   final HubPort port;
 
@@ -57,7 +83,126 @@ class HubRestaurantStore extends ChangeNotifier
   @override
   void dispose() {
     _sub.cancel();
+    _changedSub.cancel();
+    _lateSub.cancel();
+    unawaited(side?.close());
     super.dispose();
+  }
+
+  /// Closes the hub side and waits for it (tests; the app just disposes).
+  Future<void> close() async {
+    await side?.close();
+  }
+
+  // ---------- people and phones (stage 3) ----------
+
+  @override
+  HubConnection get connection => side?.connection ?? HubConnection.hub;
+
+  /// May the signed-in person add staff and make codes? (The hub checks
+  /// enrolling too; codes are made here, so this is the check for them.)
+  bool _canManageStaff(String who) {
+    final s = _v.stateOf(who);
+    if (s == null) return false;
+    final roles = {
+      for (final r in s['roles'] as List<Object?>? ?? const [])
+        ...hc.StaffRole.values.where((v) => v.name == r),
+    };
+    final delegations = {
+      for (final p in s['delegations'] as List<Object?>? ?? const [])
+        ...hc.Perm.values.where((v) => v.name == p),
+    };
+    return hc.effectiveGrant(
+          hc.ActorRecord(
+            id: who,
+            tenantId: port.tenantId,
+            roles: roles,
+            delegations: delegations,
+          ),
+          hc.Perm.manageStaff,
+        ) ==
+        hc.Grant.allow;
+  }
+
+  /// Checks before making a code; the reason is shown when refused.
+  String? _codeMaker() {
+    final who = actor();
+    if (who == null) return _no('Staff', 'Sign in first.');
+    if (side?.makesCodes != true) {
+      return _no('Staff', 'Add staff on the café hub phone.');
+    }
+    if (!_canManageStaff(who)) {
+      return _no('Staff', 'Only the owner or a manager adds staff.');
+    }
+    return who;
+  }
+
+  String? _no(String action, String message) {
+    _refuse(action, message);
+    return null;
+  }
+
+  StaffInvite _invite(String staffId, String name) {
+    final c = side!.issueCode(staffId)!;
+    return StaffInvite(
+      staffId: staffId,
+      staffName: name,
+      code: hc.formatJoinCode(c.code),
+      hubAddresses: side!.addresses,
+      validFor: c.expiresAt.difference(port.now()),
+    );
+  }
+
+  @override
+  StaffInvite? addStaff(String name, StaffRole role) {
+    if (_codeMaker() == null) return null;
+    final id = _newId('staff');
+    final clean = name.trim();
+    if (!_send('Staff', 'staff.enroll', id, {'name': clean})) return null;
+    final hubRole = switch (role) {
+      StaffRole.waiter => 'waiter',
+      StaffRole.cashier => 'cashier',
+      StaffRole.kitchen => 'kitchen',
+      StaffRole.owner => 'manager',
+    };
+    if (!_send('Staff', 'staff.set_roles', id, {
+      'actor_id': id,
+      'roles': [hubRole],
+      'delegations': const <String>[],
+    })) {
+      return null;
+    }
+    return _invite(id, clean);
+  }
+
+  @override
+  StaffInvite? newInvite(String staffId) {
+    if (_codeMaker() == null) return null;
+    final s = staffById(staffId);
+    if (s == null) {
+      _refuse('Staff', 'No such person.');
+      return null;
+    }
+    return _invite(staffId, s.name.en);
+  }
+
+  @override
+  Future<JoinOutcome> joinHere(String code, String pin) async {
+    final side = this.side;
+    if (side == null) return const JoinOutcome.failed('joinWrong');
+    try {
+      final (id, name) = await side.redeem(code);
+      side.savePin(id, pin);
+      notifyListeners();
+      return JoinOutcome.joined(id, name);
+    } on hc.JoinException catch (e) {
+      return JoinOutcome.failed(switch (e.message) {
+        'unauthenticated' || 'deviceRevoked' => 'joinRemoved',
+        _ => 'joinWrong',
+      });
+    } on Exception {
+      return const JoinOutcome.failed('joinOffline');
+    }
   }
 
   // ---------- reading the hub ----------

@@ -53,7 +53,8 @@ class BulaPrototype extends StatefulWidget {
 
 /// Routes that belong to the demo (its sign-up story, and the guest QR menu,
 /// which reaches a real café over the web later); hub mode signs in instead.
-const _demoOnlyRoutes = {'/', '/register', '/join', '/demo', '/menu'};
+/// '/join' stays: in hub mode it adds a person on this phone (stage 3).
+const _demoOnlyRoutes = {'/', '/register', '/demo', '/menu'};
 
 class _BulaPrototypeState extends State<BulaPrototype> {
   /// Null in hub mode until the owner creates or unlocks the hub.
@@ -99,16 +100,14 @@ class _BulaPrototypeState extends State<BulaPrototype> {
       );
   }
 
-  void _opened(HubOpened o, {required bool created}) => setState(() {
-    _use(o.repo);
-    if (created) {
-      // The owner just chose their PIN; setup continues in their name.
-      session.signIn(o.ownerId);
-      initialRoute = '/onboarding';
-    } else {
-      initialRoute = o.repo.needsSetup ? '/onboarding' : '/login';
-    }
-  });
+  void _opened(HubOpened o, {required String route, bool signIn = false}) =>
+      setState(() {
+        _use(o.repo);
+        // After creating the café the owner just chose their PIN; setup
+        // continues in their name.
+        if (signIn) session.signIn(o.personId);
+        initialRoute = route;
+      });
 
   // Deep links (web hash URL, or Android `--es route`) may carry ?lang=am.
   // Demo builds only: `as=<staff id>` starts signed in, for screenshots.

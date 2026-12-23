@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/scope.dart';
 import '../app/theme.dart';
+import '../domain/models.dart' show isHubJoinCode;
 import '../widgets/common.dart';
 
 /// Ethiopian mobile number: 09…/07…, or the same with +251 / 251.
@@ -161,7 +162,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
 }
 
 /// New staff member: invite code from the owner or manager, then their own
-/// PIN. Prototype: validates and goes to sign-in; nothing is saved.
+/// PIN. Demo: validates and goes to sign-in; nothing is saved. Hub mode: a
+/// person joins on a phone already in the café (or on the hub phone); the
+/// hub checks the code and the PIN stays on this phone (D-42, D-44).
 class JoinScreen extends StatefulWidget {
   const JoinScreen({super.key});
   @override
@@ -182,12 +185,31 @@ class _JoinScreenState extends State<JoinScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  var _busy = false;
+  String? _error;
+
+  Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    final repo = context.repo;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final r = await repo.joinHere(code.text.trim(), pin.text);
+    if (!mounted) return;
     pin.clear();
     pin2.clear();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(context.t('joinDone'))));
+    if (!r.ok) {
+      setState(() {
+        _busy = false;
+        _error = context.t(r.problem!);
+      });
+      return;
+    }
+    final done = repo.isDemo
+        ? context.t('joinDone')
+        : context.t('joinedHello').replaceAll('{name}', r.staffName!);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
     Navigator.of(context).pushReplacementNamed('/login');
   }
 
@@ -202,16 +224,18 @@ class _JoinScreenState extends State<JoinScreen> {
         key: const Key('join-code'),
         controller: code,
         textCapitalization: TextCapitalization.characters,
-        maxLength: 6,
+        maxLength: context.repo.isDemo ? 6 : 14,
         style: const TextStyle(
           letterSpacing: 6,
           fontWeight: FontWeight.w800,
           fontSize: 20,
         ),
         decoration: InputDecoration(labelText: context.t('inviteCode')),
-        validator: (v) => _invite.hasMatch((v ?? '').trim().toUpperCase())
-            ? null
-            : context.t('errInvite'),
+        validator: (v) => context.repo.isDemo
+            ? (_invite.hasMatch((v ?? '').trim().toUpperCase())
+                  ? null
+                  : context.t('errInvite'))
+            : (isHubJoinCode(v ?? '') ? null : context.t('errJoinCode')),
       ),
       _PinField(
         fieldKey: const Key('join-pin'),
@@ -225,11 +249,20 @@ class _JoinScreenState extends State<JoinScreen> {
         label: context.t('newPinAgain'),
         validator: (v) => v == pin.text ? null : context.t('errPinMatch'),
       ),
+      if (_error != null)
+        Text(
+          _error!,
+          key: const Key('join-error'),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.error,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
     ],
     action: FilledButton(
       key: const Key('join-submit'),
-      onPressed: _submit,
-      child: Text(context.t('joinBtn')),
+      onPressed: _busy ? null : _submit,
+      child: Text(context.t(_busy ? 'joining' : 'joinBtn')),
     ),
   );
 }

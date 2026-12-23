@@ -25,6 +25,21 @@ final List<Migration> hubMigrations = [
   hubDomainMigration(2),
   // v4: kitchen timings, late paper entry, bill adjustments.
   hubDomainMigration(3),
+  _v5,
+];
+
+const Migration _v5 = [
+  // v5 (stage 3, D-44): phones paired after genesis (their records hold the
+  // token hash, so they stay out of events and sync), and this hub's own
+  // secrets (its TLS key). Local to the hub; never synced.
+  '''CREATE TABLE paired_device (
+      pos INTEGER PRIMARY KEY,
+      json TEXT NOT NULL
+    ) STRICT''',
+  '''CREATE TABLE local_secret (
+      k TEXT PRIMARY KEY,
+      v TEXT NOT NULL
+    ) STRICT''',
 ];
 
 const Migration _v1 = [
@@ -217,6 +232,10 @@ class SqliteHubStore implements HubStore, SyncOutbox {
         });
       case 'boot':
         _db.execute('INSERT INTO boot (at) VALUES (?)', [r['at']]);
+      case 'device':
+        _db.execute('INSERT INTO paired_device (json) VALUES (?)', [
+          jsonEncode(r['device']),
+        ]);
       case 'audit':
         final e = r['entry']! as Map<String, Object?>;
         _db.execute(
@@ -339,6 +358,20 @@ class SqliteHubStore implements HubStore, SyncOutbox {
   static Map<String, Object?> _map(String json) =>
       jsonDecode(json) as Map<String, Object?>;
 
+  /// One of this hub's own secrets (e.g. its TLS key), or null. Stored in
+  /// the encrypted database, never in events.
+  String? secret(String k) =>
+      _db.select('SELECT v FROM local_secret WHERE k = ?', [
+            k,
+          ]).firstOrNull?['v']
+          as String?;
+
+  void putSecret(String k, String v) => _db.execute(
+    'INSERT INTO local_secret (k, v) VALUES (?, ?) '
+    'ON CONFLICT (k) DO UPDATE SET v = excluded.v',
+    [k, v],
+  );
+
   @override
   List<Map<String, Object?>> load() {
     final meta = _db.select('SELECT * FROM hub_meta').firstOrNull;
@@ -365,6 +398,9 @@ class SqliteHubStore implements HubStore, SyncOutbox {
       },
       for (final r in _db.select('SELECT at FROM boot ORDER BY id'))
         {'k': 'boot', 'at': r['at']},
+      // Before the events, so a later revocation finds its device.
+      for (final r in _db.select('SELECT json FROM paired_device ORDER BY pos'))
+        {'k': 'device', 'device': jsonDecode(r['json'] as String)},
     ];
     // Replay events in seq order and rebuild the projection to compare.
     final rebuilt = <String, (int, Map<String, Object?>)>{};

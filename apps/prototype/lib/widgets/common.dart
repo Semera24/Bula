@@ -335,7 +335,63 @@ class HubStatusBar extends StatelessWidget {
   const HubStatusBar({super.key, this.dark = false});
   final bool dark;
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final link = context.repo.connection;
+    if (link == HubConnection.demo) return _demo(context);
+    final (icon, key, color) = switch (link) {
+      HubConnection.hub => (
+        Icons.wifi_tethering_rounded,
+        'linkHub',
+        BulaColors.green,
+      ),
+      HubConnection.hubAlone => (
+        Icons.portable_wifi_off_rounded,
+        'linkHubAlone',
+        BulaColors.accentInk,
+      ),
+      HubConnection.live => (Icons.wifi_rounded, 'linkLive', BulaColors.green),
+      HubConnection.connecting => (
+        Icons.wifi_find_rounded,
+        'linkConnecting',
+        BulaColors.accentInk,
+      ),
+      HubConnection.offline => (
+        Icons.wifi_off_rounded,
+        'linkOffline',
+        BulaColors.alert,
+      ),
+      HubConnection.refused => (
+        Icons.block_rounded,
+        'linkRefused',
+        BulaColors.alert,
+      ),
+      HubConnection.demo => (Icons.info_outline, 'linkDemo', BulaColors.muted),
+    };
+    return Container(
+      key: Key('hub-status-${link.name}'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      color: dark ? BulaColors.kitchenCard : BulaColors.tint,
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              context.t(key),
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: dark ? Colors.white70 : BulaColors.brandSoft,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _demo(BuildContext context) => Container(
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
     color: dark ? BulaColors.kitchenCard : BulaColors.tint,

@@ -75,6 +75,33 @@ class DemoRestaurantStore extends ChangeNotifier
   @override
   void completeSetup(CafeSetup setup) {}
 
+  // The demo shows a code but keeps nothing (no real accounts).
+  @override
+  StaffInvite? addStaff(String name, StaffRole role) => StaffInvite(
+    staffId: 'demo-new',
+    staffName: name.trim(),
+    code: newInviteCode(),
+  );
+
+  @override
+  StaffInvite? newInvite(String staffId) {
+    final s = staffById(staffId);
+    return s == null
+        ? null
+        : StaffInvite(
+            staffId: s.id,
+            staffName: s.name.en,
+            code: newInviteCode(),
+          );
+  }
+
+  @override
+  Future<JoinOutcome> joinHere(String code, String pin) async =>
+      const JoinOutcome.joined('demo-new', '');
+
+  @override
+  HubConnection get connection => HubConnection.demo;
+
   MenuItem _item(String id) => _menu.firstWhere((m) => m.id == id);
 
   void _seed() {
