@@ -166,6 +166,13 @@ class OperatorWeb {
             by: op.name,
           );
           await redirect(req.response, '/admin/settings?saved=1');
+        case ('POST', ['admin', 'settings', 'service']):
+          await subs.setServiceSettings(
+            trialDays: int.tryParse(form['trial_days'] ?? '') ?? -1,
+            remindDays: int.tryParse(form['remind_days'] ?? '') ?? 0,
+            by: op.name,
+          );
+          await redirect(req.response, '/admin/settings?saved=1');
         case ('POST', ['admin', 'plans']):
           await subs.setPlan(
             (form['id'] ?? '').trim(),
@@ -537,6 +544,7 @@ class OperatorWeb {
     final list = await rows(
       pool,
       'SELECT t.id, t.name, t.status, t.created_at, s.paid_until, '
+      's.paid_once, '
       "(SELECT string_agg(a.display_name, ', ' ORDER BY a.display_name) "
       "FROM web_account a WHERE a.tenant_id = t.id AND a.role = 'owner') "
       'AS owners, (SELECT count(*)::int FROM web_account a '
@@ -555,22 +563,32 @@ class OperatorWeb {
         return r.single['at'] as DateTime?;
       });
     }
+    final settings = await subs.settings();
     final now = clock();
-    String paid(Object? until) {
-      if (until is! DateTime) return '<span class="tag off">Not paid</span>';
-      final days = until.difference(now).inDays;
-      final cls = until.isBefore(now)
-          ? 'off'
-          : days < 7
-          ? 'pending'
-          : 'active';
-      return '<span class="tag $cls">${fmtDate(until)}</span>';
+    Service svc(Map<String, Object?> t) => Service.at(
+      now: now,
+      until: (t['paid_until'] as DateTime?)?.toUtc(),
+      paidOnce: t['paid_once'] == true,
+      remindDays: settings.remindDays,
+    );
+    String paid(Map<String, Object?> t) {
+      final v = svc(t);
+      final (cls, word) = switch (v.state) {
+        ServiceState.none => ('off', 'No service'),
+        ServiceState.ended => ('off', 'Ended'),
+        ServiceState.trial => (v.remind ? 'pending' : 'active', 'Trial'),
+        ServiceState.active => (v.remind ? 'pending' : 'active', 'Paid'),
+      };
+      final until = v.until;
+      return '<span class="tag $cls">$word</span>'
+          '${until == null ? '' : ' ${fmtDate(until)}'}'
+          '${v.state == ServiceState.trial || v.state == ServiceState.active ? '<div class="mut">${_daysLeft(v.daysLeft)}</div>' : ''}';
     }
 
     const cols = [
       Col('name', 'Café'),
       Col('status', 'Status'),
-      Col('paid', 'Paid until'),
+      Col('paid', 'Service until'),
       Col('owners', 'Owners'),
       Col('accounts', 'Accounts', numeric: true),
       Col('sync', 'Last sync'),
@@ -586,7 +604,7 @@ class OperatorWeb {
                 : t['status'] == 'trial'
                 ? 'pending'
                 : 'off'}">${esc(t['status'])}</span>',
-            paid(t['paid_until']),
+            paid(t),
             esc(t['owners'] ?? ''),
             '${t['accounts']}',
             last[t['id']] == null
@@ -610,11 +628,66 @@ class OperatorWeb {
       op,
       active: 'cafes',
       body:
+          '${await _endingSoonCard(req, settings, now)}'
           '<div class="card">${dataTable(uri: req.uri, cols: cols, rows: table, defaultSort: 'name', empty: 'No cafés yet.', id: 'cafes')}'
           '<p class="mut">Cafés and their first owner account are added with the '
           '<code>admin</code> command on the server (docs/DEPLOY.md). Owners add '
           'their own managers on /owner/team.</p></div>',
     );
+  }
+
+  static String _daysLeft(int n) => n == 1 ? '1 day left' : '$n days left';
+
+  /// Cafés whose service ends within the reminder days or ended in the
+  /// last week: the ones to call about renewing.
+  Future<String> _endingSoonCard(
+    HttpRequest req,
+    Settings settings,
+    DateTime now,
+  ) async {
+    final list = await subs.endingSoon(known: settings);
+    const cols = [
+      Col('name', 'Café'),
+      Col('state', 'Service'),
+      Col('until', 'Ends'),
+      Col('owners', 'Owner sign-in'),
+    ];
+    final table = [
+      for (final t in list)
+        () {
+          final v = Service.at(
+            now: now,
+            until: (t['paid_until'] as DateTime?)?.toUtc(),
+            paidOnce: t['paid_once'] == true,
+            remindDays: settings.remindDays,
+          );
+          final word = switch (v.state) {
+            ServiceState.ended => '<span class="tag off">Ended</span>',
+            ServiceState.trial =>
+              '<span class="tag pending">Trial</span> ${_daysLeft(v.daysLeft)}',
+            _ =>
+              '<span class="tag pending">Paid</span> ${_daysLeft(v.daysLeft)}',
+          };
+          return Row(
+            [
+              '<b>${esc(t['name'])}</b><div class="mut"><code>${esc(t['id'])}</code></div>',
+              word,
+              fmtDate(v.until!),
+              esc(t['owners'] ?? ''),
+            ],
+            {
+              'name': t['name'],
+              'state': v.state.index,
+              'until': t['paid_until'],
+              'owners': t['owners'],
+            },
+          );
+        }(),
+    ];
+    return '<div class="card"><h2>Ending soon or just ended</h2>'
+        '${dataTable(uri: req.uri, cols: cols, rows: table, defaultSort: 'until', empty: 'No café ends in the next ${settings.remindDays} days.', id: 'ending', filter: false)}'
+        '<p class="mut">Services ending in the next ${settings.remindDays} days, and those that ended in the last $endedListDays days. '
+        'Owners see the same reminder on their pages. Nothing is switched off when a service ends: the café keeps its records.</p></div>';
   }
 
   // ---------- settings ----------
@@ -640,6 +713,18 @@ class OperatorWeb {
               '<input id="r-age" name="max_age_days" type="number" min="1" max="30" value="${s.maxAgeDays}" style="width:100%"></div>'
               '</div><p><button class="blue">Save</button></p></form>'
         : '<p>${esc(s.receiverName)} · ${esc(number)} · ${s.maxAgeDays} days</p>';
+    const serviceNote =
+        '<p class="mut">The trial applies to cafés added from now on; cafés already added keep theirs. '
+        'A code paid during the trial adds its months after the trial ends. '
+        'When a service ends, owners see a reminder; nothing is switched off and records stay readable.</p>';
+    final service = op.admin
+        ? '<form method="post" action="/admin/settings/service">$h<div class="formgrid">'
+              '<div><label for="s-trial">Free trial for a new café (days, 0 = none)</label>'
+              '<input id="s-trial" name="trial_days" type="number" min="0" max="60" value="${s.trialDays}" required style="width:100%"></div>'
+              '<div><label for="s-remind">Remind owners before the end (days)</label>'
+              '<input id="s-remind" name="remind_days" type="number" min="1" max="30" value="${s.remindDays}" required style="width:100%"></div>'
+              '</div><p><button class="blue">Save</button></p></form>$serviceNote'
+        : '<p>Trial ${s.trialDays} days · reminders from ${s.remindDays} days before the end</p>$serviceNote';
     final cols = [
       const Col('id', 'Id'),
       const Col('months', 'Months', numeric: true),
@@ -687,6 +772,7 @@ class OperatorWeb {
       body:
           '$saved<div class="card"><h2>Company telebirr receiver</h2>$receiver'
           '<p class="mut">The /pay page stays closed until this is set. It is stored only here, never in the code.</p></div>'
+          '<div class="card"><h2>Free trial and reminders</h2>$service</div>'
           '<div class="card"><h2>Plans</h2>'
           '${dataTable(uri: req.uri, cols: cols, rows: planRows, defaultSort: 'months', empty: 'No plans yet.', id: 'plans', filter: false)}'
           '$addPlan</div>',

@@ -178,6 +178,21 @@ CREATE POLICY web_account_change ON web_account FOR UPDATE
 CREATE POLICY web_account_remove ON web_account FOR DELETE
   USING (tenant_id = current_setting('bula.tenant_id', true));
 ''',
+  // Free trial for new cafés and renewal reminders (2026-12-23, owner:
+  // one plan, 14 days, reminders only). Expiry never locks records.
+  'cloud_0004_service': '''
+ALTER TABLE cloud_setting DROP CONSTRAINT cloud_setting_key_check;
+ALTER TABLE cloud_setting ADD CONSTRAINT cloud_setting_key_check
+  CHECK (key IN ('receiver_name', 'receiver_number', 'max_age_days',
+    'trial_days', 'remind_days'));
+-- trial_until: the end of the free trial the café was given, if any.
+-- paid_once: an activation code was ever used. Rows made before this
+-- migration came only from codes.
+ALTER TABLE tenant_subscription ADD COLUMN trial_until TIMESTAMPTZ;
+ALTER TABLE tenant_subscription ADD COLUMN paid_once BOOLEAN NOT NULL DEFAULT false;
+UPDATE tenant_subscription SET paid_once = true;
+CREATE INDEX tenant_subscription_until ON tenant_subscription (paid_until);
+''',
 };
 
 /// What the API role may do. Business tables: read and write (row-level

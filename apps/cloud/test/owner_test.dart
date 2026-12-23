@@ -76,6 +76,7 @@ void main() {
       name: 'Café A',
       branchId: branch,
       branchName: 'Main',
+      trialDays: 0,
     );
     await createCafe(
       owner,
@@ -83,6 +84,7 @@ void main() {
       name: 'Café B',
       branchId: 'branch-b',
       branchName: 'Main',
+      trialDays: 0,
     );
     final hubToken = await addHub(
       owner,

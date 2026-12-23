@@ -95,6 +95,12 @@ and `BULA_PUBLIC_URL=https://bula.<domain>`. Put the owner's backup
 **public** key in `/opt/bula/deploy/backup-config/backup-public-key.asc`
 (next section).
 
+`compose.yaml` sets `BULA_PRODUCTION=true`. The API then refuses to start,
+naming the setting but never its value, when cookies are not HTTPS-only,
+`BULA_PUBLIC_URL` is not `https://`, `BULA_API_PASSWORD` is shorter than
+16 characters, the API login is the tables' owner, or `BULA_TRUST_PROXY` is
+off. Fix `.env`; do not turn the check off.
+
 ### 5. Release: build on the Mac, install on the server
 
 ```
@@ -149,8 +155,11 @@ docker compose exec -e BULA_NEW_PASSWORD bula-api /app/admin/bin/admin add-opera
 unset BULA_NEW_PASSWORD
 ```
 
-Then sign in at `/admin`, set Bula's own telebirr receiver and the plans.
-Cafés: `create-cafe`, `add-owner` and `add-hub` the same way. There is no
+Then sign in at `/admin`, set Bula's own telebirr receiver and the plans,
+and check **Free trial and reminders** (default: 14 free days for a new
+café, reminders from 7 days before the end).
+Cafés: `create-cafe`, `add-owner` and `add-hub` the same way. A café gets
+the free trial when `create-cafe` runs. There is no
 web page that creates the first administrator.
 
 ### 8. Backups, monitoring

@@ -97,8 +97,35 @@ void main() {
         name: name,
         branchId: 'main',
         branchName: 'Main',
+        trialDays: 0,
       );
     }
+    // Café C gets the default free trial from the test clock.
+    await createCafe(
+      owner,
+      tenantId: 'tenant-c',
+      name: 'Café C',
+      branchId: 'main',
+      branchName: 'Main',
+      now: now,
+    );
+    await addWebAccount(
+      owner,
+      tenantId: 'tenant-c',
+      login: 'owner-c@example.test',
+      displayName: 'Owner C',
+      password: pw,
+      iterations: 1000,
+    );
+    await addWebAccount(
+      owner,
+      tenantId: 'tenant-c',
+      login: 'manager-c@example.test',
+      displayName: 'Manager C',
+      password: pw,
+      role: 'manager',
+      iterations: 1000,
+    );
     await addWebAccount(
       owner,
       tenantId: 'tenant-a',
@@ -673,6 +700,192 @@ void main() {
       expect(
         (await call('GET', '/admin/payments', cookies: [n])).location,
         '/admin/login',
+      );
+    },
+  );
+
+  test('free trial: reminders before the end, a code adds after the trial, '
+      'an ended service keeps the records readable', () async {
+    final start = now;
+    addTearDown(() => now = start);
+    Future<Map<String, Object?>> service(Cookie c) async =>
+        ((await call('GET', '/api/me', cookies: [c])).json['service']! as Map)
+            .cast<String, Object?>();
+    // Sessions last 12 hours: sign in again after each clock jump.
+    var c = await ownerSession('owner-c@example.test');
+    final trialEnd = start.add(const Duration(days: 14));
+
+    expect(await service(c), {
+      'state': 'trial',
+      'until': trialEnd.toIso8601String(),
+      'days_left': 14,
+      'remind': false,
+    });
+    var page = await call('GET', '/owner', cookies: [c]);
+    expect(page.status, 200);
+    expect(page.text, isNot(contains('service-reminder')));
+    var (op, csrf) = await operator('op@example.test');
+    Future<void> signInAgain() async {
+      c = await ownerSession('owner-c@example.test');
+      (op, csrf) = await operator('op@example.test');
+    }
+
+    expect(
+      (await call('GET', '/admin/cafes', cookies: [op])).text,
+      contains('No café ends in the next 7 days.'),
+    );
+
+    // Day 8: 6 days left, reminders start (7 days before the end).
+    now = start.add(const Duration(days: 8));
+    await signInAgain();
+    expect((await service(c))['days_left'], 6);
+    expect((await service(c))['remind'], true);
+    page = await call('GET', '/owner', cookies: [c]);
+    expect(page.text, contains('Free trial: 6 days left'));
+    expect(page.text, contains('href="/owner/subscription"'));
+    final am = await call('GET', '/owner?lang=am', cookies: [c]);
+    expect(am.text, contains('ነጻ ሙከራ፦ 6 ቀናት ቀርተዋል'));
+    // A manager sees it too, without the renew link.
+    final m = await ownerSession('manager-c@example.test');
+    final mPage = (await call('GET', '/owner', cookies: [m])).text;
+    expect(mPage, contains('Only the café owner can renew.'));
+    expect(mPage, isNot(contains('<b>Renew</b>')));
+    final cafes = (await call('GET', '/admin/cafes', cookies: [op])).text;
+    expect(cafes, contains('Ending soon or just ended'));
+    expect(cafes, contains('Trial</span> 6 days left'));
+    expect(cafes, contains('owner-c@example.test'));
+
+    // Paying on day 8 adds the month after the trial, not from today.
+    final made = await call(
+      'POST',
+      '/admin/codes',
+      form: {'months': '1', 'csrf': csrf},
+      cookies: [op],
+    );
+    final r = await call(
+      'POST',
+      '/api/me/activate',
+      json: {'code': codeOn(made.text)},
+      cookies: [c],
+    );
+    expect(r.status, 200, reason: r.text);
+    final paidEnd = DateTime.utc(2027, 2, 3, 12);
+    expect(r.json['paid_until'], paidEnd.toIso8601String());
+    expect((await service(c))['state'], 'active');
+    expect((await service(c))['remind'], false);
+    page = await call('GET', '/owner', cookies: [c]);
+    expect(page.text, isNot(contains('service-reminder')));
+
+    // A day after the end: ended, the dashboard still opens.
+    now = paidEnd.add(const Duration(days: 1));
+    await signInAgain();
+    expect(await service(c), {
+      'state': 'ended',
+      'until': paidEnd.toIso8601String(),
+      'days_left': 0,
+      'remind': true,
+    });
+    page = await call('GET', '/owner', cookies: [c]);
+    expect(page.status, 200);
+    expect(page.text, contains('Your Bula service ended on'));
+    expect(page.text, contains('you can still read them'));
+    expect(
+      (await call('GET', '/owner/subscription', cookies: [c])).text,
+      contains('Service ended on'),
+    );
+    expect(
+      (await call('GET', '/admin/cafes', cookies: [op])).text,
+      contains('<span class="tag off">Ended</span>'),
+    );
+    // Eight days after the end it leaves the "ending soon" list.
+    now = paidEnd.add(const Duration(days: 8));
+    await signInAgain();
+    expect(
+      (await call('GET', '/admin/cafes', cookies: [op])).text,
+      contains('No café ends in the next 7 days.'),
+    );
+  });
+
+  test(
+    'operators set the trial and reminder days; new cafés use them',
+    () async {
+      final (op, csrf) = await operator('op@example.test');
+      final (viewer, vCsrf) = await operator('viewer@example.test');
+      expect(
+        (await call(
+          'POST',
+          '/admin/settings/service',
+          form: {'trial_days': '30', 'remind_days': '5', 'csrf': vCsrf},
+          cookies: [viewer],
+        )).status,
+        403,
+      );
+      final bad = await call(
+        'POST',
+        '/admin/settings/service',
+        form: {'trial_days': '61', 'remind_days': '5', 'csrf': csrf},
+        cookies: [op],
+      );
+      expect(bad.text, contains('Trial days must be between 0 and 60.'));
+      final ok = await call(
+        'POST',
+        '/admin/settings/service',
+        form: {'trial_days': '30', 'remind_days': '5', 'csrf': csrf},
+        cookies: [op],
+      );
+      expect(ok.status, 303, reason: ok.text);
+      final page = (await call('GET', '/admin/settings', cookies: [op])).text;
+      expect(
+        page,
+        contains('name="trial_days" type="number" min="0" max="60" value="30"'),
+      );
+      expect(
+        page,
+        contains('name="remind_days" type="number" min="1" max="30" value="5"'),
+      );
+
+      await createCafe(
+        owner,
+        tenantId: 'tenant-d',
+        name: 'Café D',
+        branchId: 'main',
+        branchName: 'Main',
+        now: now,
+      );
+      final until = (await owner.execute(
+        "SELECT paid_until, trial_until, paid_once FROM tenant_subscription "
+        "WHERE tenant_id = 'tenant-d'",
+      )).single;
+      expect(
+        (until[0]! as DateTime).toUtc(),
+        now.add(const Duration(days: 30)),
+      );
+      expect(
+        (until[1]! as DateTime).toUtc(),
+        now.add(const Duration(days: 30)),
+      );
+      expect(until[2], false);
+
+      // Trial 0: no service row at all.
+      await call(
+        'POST',
+        '/admin/settings/service',
+        form: {'trial_days': '0', 'remind_days': '7', 'csrf': csrf},
+        cookies: [op],
+      );
+      await createCafe(
+        owner,
+        tenantId: 'tenant-e',
+        name: 'Café E',
+        branchId: 'main',
+        branchName: 'Main',
+        now: now,
+      );
+      expect(
+        await owner.execute(
+          "SELECT 1 FROM tenant_subscription WHERE tenant_id = 'tenant-e'",
+        ),
+        isEmpty,
       );
     },
   );

@@ -31,6 +31,18 @@ const recheckEvery = Duration(minutes: 5);
 const flagAfter = Duration(hours: 24);
 const deletionKeep = Duration(days: 90);
 
+/// Free days a new café gets (owner, 2026-12-23), unless an operator sets
+/// `trial_days`.
+const defaultTrialDays = 14;
+
+/// Reminders start this many days before the service ends, unless an
+/// operator sets `remind_days`.
+const defaultRemindDays = 7;
+
+/// The operator's "ending soon" list also shows cafés that ended this long
+/// ago.
+const endedListDays = 7;
+
 /// Crockford base32: no I, L, O, U.
 const _alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -78,12 +90,101 @@ String? normalizeCode(String? typed) {
 String codeHash(String code) => hashToken(normalizeCode(code) ?? code);
 
 class Settings {
-  const Settings({this.receiverName, this.receiverNumber, this.maxAgeDays = 3});
+  const Settings({
+    this.receiverName,
+    this.receiverNumber,
+    this.maxAgeDays = 3,
+    this.trialDays = defaultTrialDays,
+    this.remindDays = defaultRemindDays,
+  });
   final String? receiverName;
   final String? receiverNumber;
   final int maxAgeDays;
+
+  /// Free days for a café added from now on (0: no trial).
+  final int trialDays;
+
+  /// Days before the end when reminders start.
+  final int remindDays;
   bool get open =>
       (receiverName ?? '').isNotEmpty && (receiverNumber ?? '').isNotEmpty;
+}
+
+/// Where a café's Bula service stands. Expiry only changes what is shown:
+/// records stay readable and nothing is switched off (owner, 2026-12-23;
+/// R13, T12).
+enum ServiceState {
+  /// No trial and no code used yet.
+  none,
+
+  /// In the free trial; no code used yet.
+  trial,
+
+  /// Paid (a code was used) and not ended.
+  active,
+
+  /// The trial or the paid time is over.
+  ended,
+}
+
+class Service {
+  const Service({
+    required this.state,
+    required this.until,
+    required this.daysLeft,
+    required this.remind,
+  });
+
+  /// The service for a café, at [now]. [until]: paid_until (null: none).
+  factory Service.at({
+    required DateTime now,
+    required DateTime? until,
+    required bool paidOnce,
+    required int remindDays,
+  }) {
+    if (until == null) {
+      return const Service(
+        state: ServiceState.none,
+        until: null,
+        daysLeft: 0,
+        remind: true,
+      );
+    }
+    if (!until.isAfter(now)) {
+      return Service(
+        state: ServiceState.ended,
+        until: until,
+        daysLeft: 0,
+        remind: true,
+      );
+    }
+    // Whole days left, counting a part day as a day: "1 day left" until
+    // the very end, never "0 days left" while it still runs.
+    final minutes = until.difference(now).inMinutes;
+    final days = (minutes + 1439) ~/ 1440;
+    return Service(
+      state: paidOnce ? ServiceState.active : ServiceState.trial,
+      until: until,
+      daysLeft: days < 1 ? 1 : days,
+      remind: days <= remindDays,
+    );
+  }
+
+  final ServiceState state;
+  final DateTime? until;
+
+  /// Whole days left (a started day counts); 0 when ended or none.
+  final int daysLeft;
+
+  /// Show a renewal reminder now.
+  final bool remind;
+
+  Map<String, Object?> toJson() => {
+    'state': state.name,
+    'until': until?.toUtc().toIso8601String(),
+    'days_left': daysLeft,
+    'remind': remind,
+  };
 }
 
 enum SubmitError { noTxn, notOpen, alreadyUsed, alreadySubmitted }
@@ -114,7 +215,38 @@ class Subscriptions {
       receiverName: m['receiver_name'],
       receiverNumber: m['receiver_number'],
       maxAgeDays: int.tryParse(m['max_age_days'] ?? '') ?? 3,
+      trialDays: int.tryParse(m['trial_days'] ?? '') ?? defaultTrialDays,
+      remindDays: int.tryParse(m['remind_days'] ?? '') ?? defaultRemindDays,
     );
+  }
+
+  /// The free trial for new cafés (0-60 days, 0 = none) and when reminders
+  /// start (1-30 days before the end). Cafés already added keep theirs.
+  Future<void> setServiceSettings({
+    required int trialDays,
+    required int remindDays,
+    required String by,
+  }) async {
+    if (trialDays < 0 || trialDays > 60) {
+      throw ArgumentError('Trial days must be between 0 and 60.');
+    }
+    if (remindDays < 1 || remindDays > 30) {
+      throw ArgumentError('Reminder days must be between 1 and 30.');
+    }
+    await pool.runTx((tx) async {
+      for (final (k, v) in [
+        ('trial_days', '$trialDays'),
+        ('remind_days', '$remindDays'),
+      ]) {
+        await tx.execute(
+          'INSERT INTO cloud_setting (key, value, updated_at, updated_by) '
+          r'VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO UPDATE SET '
+          'value = excluded.value, updated_at = excluded.updated_at, '
+          'updated_by = excluded.updated_by',
+          parameters: [k, v, _now, by],
+        );
+      }
+    });
   }
 
   Future<void> setSettings({
@@ -497,12 +629,13 @@ class Subscriptions {
       if (c.isEmpty) return null;
       final months = c.single.single! as int;
       final r = await tx.execute(
-        'INSERT INTO tenant_subscription (tenant_id, paid_until, updated_at) '
+        'INSERT INTO tenant_subscription '
+        '(tenant_id, paid_until, updated_at, paid_once) '
         'VALUES (\$1, \$2::timestamptz + make_interval(months => \$3::int), '
-        '\$2) ON CONFLICT (tenant_id) DO UPDATE SET paid_until = '
+        '\$2, true) ON CONFLICT (tenant_id) DO UPDATE SET paid_until = '
         'GREATEST(tenant_subscription.paid_until, \$2::timestamptz) + '
-        'make_interval(months => \$3::int), updated_at = \$2 '
-        'RETURNING paid_until',
+        'make_interval(months => \$3::int), updated_at = \$2, '
+        'paid_once = true RETURNING paid_until',
         parameters: [tenantId, now, months],
       );
       return (r.single.single! as DateTime).toUtc();
@@ -518,6 +651,43 @@ class Subscriptions {
               )).firstOrNull?['paid_until']
               as DateTime?)
           ?.toUtc();
+
+  /// The café's service now: trial, paid, ended or none.
+  Future<Service> service(String tenantId, {Settings? known}) async {
+    final r = (await rows(
+      pool,
+      'SELECT paid_until, paid_once FROM tenant_subscription '
+      'WHERE tenant_id = \$1',
+      [tenantId],
+    )).firstOrNull;
+    return Service.at(
+      now: _now,
+      until: (r?['paid_until'] as DateTime?)?.toUtc(),
+      paidOnce: r?['paid_once'] == true,
+      remindDays: (known ?? await settings()).remindDays,
+    );
+  }
+
+  /// Cafés whose service ends within the reminder days, or ended in the
+  /// last [endedListDays] days: the operator's "ending soon" list, soonest
+  /// first. Cafés with no trial and no code are not listed.
+  Future<List<Map<String, Object?>>> endingSoon({Settings? known}) async {
+    final s = known ?? await settings();
+    final now = _now;
+    return rows(
+      pool,
+      'SELECT t.id, t.name, s.paid_until, s.paid_once, (SELECT '
+      "string_agg(a.login, ', ' ORDER BY a.login) FROM web_account a "
+      "WHERE a.tenant_id = t.id AND a.role = 'owner' AND NOT a.disabled) "
+      'AS owners FROM tenant_subscription s JOIN tenant t ON t.id = '
+      's.tenant_id WHERE s.paid_until > \$1 AND s.paid_until <= \$2 '
+      'ORDER BY s.paid_until',
+      [
+        now.subtract(const Duration(days: endedListDays)),
+        now.add(Duration(days: s.remindDays)),
+      ],
+    );
+  }
 
   // ---------- account deletion requests (Google Play) ----------
 

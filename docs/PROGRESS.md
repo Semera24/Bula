@@ -235,3 +235,16 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - Bandwidth: 10 Mbit/s confirmed for Weraje's current sync beyond about 2,000 taxis. 2 Mbit/s is enough once Weraje syncs incrementally.
 - Not covered: the hub's subscription check and pairing (not built); Docker, Caddy and hardening on a real server; real VPS speed.
 - Local commit on hardening/phase1 only; not merged, not pushed.
+
+## 2026-12-23 — Weraje Group 1: free trial, renewal reminders, production guard (branch weraje/group1)
+
+- Picked from Weraje Ale's work since 20 December (read only; Weraje not changed). Owner's answers: one plan with a free trial, 14 days, reminders only (D-41).
+- Cloud migration `cloud_0004_service`: `trial_until` and `paid_once` on `tenant_subscription`; settings `trial_days` and `remind_days`.
+- `createCafe` gives the trial; a code adds its months after the trial (`redeem` sets `paid_once`). `Subscriptions.service` returns the state (`none`, `trial`, `active`, `ended`), days left (a started day counts) and whether to remind.
+- Owner pages: a reminder banner in English and Amharic on every page when due (warning while it runs, red once ended), with the renew link for the owner only. The subscription page names the state. `/api/me` has `service` for the app.
+- Operator pages: "Ending soon or just ended" list and a Service column on Cafés; "Free trial and reminders" in settings (admin only, checked ranges).
+- `BULA_PRODUCTION=true` (compose) refuses at start: non-HTTPS cookies, a non-https public URL, an API password under 16 characters, the API login equal to the tables' owner, trust-proxy off. The error names the variable, never the value.
+- Already covered, so not rebuilt: owner-key-encrypted backups (W4), no web setup page for the first operator, no payment-provider keys stored.
+- Tests: cloud 72 (was 60): `test/service_config_test.dart` (10, no database) and two end-to-end trial tests in `pay_test.dart` (trial, day-8 reminder in both languages, manager without the link, code after the trial, ended still readable, list leaves after 7 days; settings, viewer refused, trial 0).
+- Amharic reminder text checked by Claude, not by a native speaker.
+- Not done: the hub reading the service (the hub's subscription check), phone notifications (the app is not wired to the cloud yet), a look in a browser.

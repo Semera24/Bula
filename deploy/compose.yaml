@@ -52,6 +52,8 @@ services:
       BULA_SECURE_COOKIES: "true"
       # Behind Caddy: the client address is the last X-Forwarded-For entry.
       BULA_TRUST_PROXY: "true"
+      # Refuse to start with test-only settings (apps/cloud config.dart).
+      BULA_PRODUCTION: "true"
     networks: [bula-internal, web]
     read_only: true
     tmpfs: [/tmp]

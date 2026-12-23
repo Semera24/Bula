@@ -452,7 +452,8 @@ class CloudServer {
       r'FROM web_account a JOIN tenant t ON t.id = a.tenant_id WHERE a.id = $1',
       [id],
     )).single;
-    final until = await subs.paidUntil(a['tenant_id']! as String);
+    final service = await subs.service(a['tenant_id']! as String);
+    final until = service.until;
     return {
       'id': a['id'],
       'name': a['display_name'],
@@ -461,6 +462,9 @@ class CloudServer {
       'cafe': a['cafe'],
       'must_change_password': a['must_change_password'] == true,
       'paid_until': until?.toIso8601String(),
+      // For the app's renewal banner: state (none, trial, active, ended),
+      // until, days_left, remind.
+      'service': service.toJson(),
     };
   }
 }

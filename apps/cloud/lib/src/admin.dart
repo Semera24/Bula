@@ -8,6 +8,7 @@ import 'package:postgres/postgres.dart';
 
 import 'db.dart';
 import 'passwords.dart';
+import 'subscriptions.dart' show defaultTrialDays;
 
 final _id = RegExp(r'^[a-z0-9][a-z0-9-]{1,62}$');
 
@@ -18,12 +19,18 @@ void _checkId(String what, String v) {
 }
 
 /// A new café (tenant) with its first branch, on trial.
+///
+/// The café gets the free trial set by an operator (`trial_days`, default
+/// [defaultTrialDays]; 0 = none) from [now] (default: the database's
+/// time). [trialDays] overrides the setting.
 Future<void> createCafe(
   Session owner, {
   required String tenantId,
   required String name,
   required String branchId,
   required String branchName,
+  DateTime? now,
+  int? trialDays,
 }) async {
   _checkId('tenant', tenantId);
   _checkId('branch', branchId);
@@ -35,6 +42,22 @@ Future<void> createCafe(
     r'INSERT INTO branch (tenant_id, id, name) VALUES ($1, $2, $3)',
     parameters: [tenantId, branchId, branchName],
   );
+  final days =
+      trialDays ??
+      int.tryParse(
+        '${(await owner.execute("SELECT value FROM cloud_setting WHERE key = 'trial_days'")).firstOrNull?.first ?? ''}',
+      ) ??
+      defaultTrialDays;
+  if (days > 0) {
+    await owner.execute(
+      'INSERT INTO tenant_subscription '
+      '(tenant_id, paid_until, trial_until, updated_at) '
+      r'SELECT $1, t + make_interval(days => $2::int), '
+      r't + make_interval(days => $2::int), t '
+      r'FROM (SELECT COALESCE($3::timestamptz, now()) AS t) s',
+      parameters: [tenantId, days, now?.toUtc()],
+    );
+  }
 }
 
 /// A web sign-in for an owner or manager. [login] is an email address or

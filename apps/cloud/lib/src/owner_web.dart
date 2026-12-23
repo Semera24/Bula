@@ -250,6 +250,13 @@ const _strings = <String, (String, String)>{
     'ቡድኑን ማስተዳደር የሚችለው የካፌው ባለቤት ብቻ ነው።',
   ),
   'paidUntil': ('Paid until', 'የተከፈለው እስከ'),
+  'trialUntil': ('Free trial until', 'ነጻ ሙከራ እስከ'),
+  'endedOn': ('Service ended on', 'አገልግሎቱ ያበቃው'),
+  'renew': ('Renew', 'ያድሱ'),
+  'ownerRenews': (
+    'Only the café owner can renew.',
+    'ማደስ የሚችለው የካፌው ባለቤት ብቻ ነው።',
+  ),
   'notPaid': ('No paid period yet.', 'እስካሁን የተከፈለ ጊዜ የለም።'),
   'enterCode': ('Enter an activation code', 'የማግበሪያ ኮድ ያስገቡ'),
   'codeHelp': (
@@ -474,6 +481,46 @@ class OwnerWeb {
     ];
   }
 
+  /// "3 days" / "3 ቀናት".
+  static String _days(int n, String lang) => lang == 'am'
+      ? '$n ${n == 1 ? 'ቀን' : 'ቀናት'}'
+      : '$n ${n == 1 ? 'day' : 'days'}';
+
+  /// The renewal reminder for the café's service, or '' when none is due.
+  /// Expiry only shows this: records stay readable (owner, 2026-12-23).
+  String _serviceBanner(Service v, WebUser user, String lang, String active) {
+    if (!v.remind) return '';
+    final am = lang == 'am';
+    final until = v.until == null ? '' : fmtDate(v.until!);
+    final n = _days(v.daysLeft, lang);
+    final left = am ? (v.daysLeft == 1 ? '$n ቀርቷል' : '$n ቀርተዋል') : '$n left';
+    final text = switch (v.state) {
+      ServiceState.trial =>
+        am
+            ? 'ነጻ ሙከራ፦ $left (እስከ $until)። ከዚያ በኋላ ቡላን ለመጠቀም የማግበሪያ ኮድ ያስገቡ።'
+            : 'Free trial: $left (until $until). Enter an activation code to keep using Bula after that.',
+      ServiceState.active =>
+        am
+            ? 'የቡላ አገልግሎትዎ $until ላይ ያበቃል ($left)። እንዲቀጥል ያድሱ።'
+            : 'Your Bula service ends on $until ($left). Renew to keep it running.',
+      ServiceState.ended =>
+        am
+            ? 'የቡላ አገልግሎትዎ $until ላይ አብቅቷል። መዝገቦችዎ እዚህ ይቆያሉ፤ ማየትም ይችላሉ። ለመቀጠል ያድሱ።'
+            : 'Your Bula service ended on $until. Your records stay here and you can still read them. Renew to continue.',
+      ServiceState.none =>
+        am ? 'ካፌዎ እስካሁን የቡላ አገልግሎት ጊዜ የለውም። የማግበሪያ ኮድ ያስገቡ።' : 'Your café has no Bula service period yet. Enter an activation code.',
+    };
+    final who = user.owner ? '' : ' ${_t('ownerRenews', lang)}';
+    final link = active == 'subscription' || !user.owner
+        ? ''
+        : ' <a href="${esc(_link('/owner/subscription', lang))}"><b>${esc(_t('renew', lang))}</b></a>';
+    final kind = v.state == ServiceState.ended || v.state == ServiceState.none
+        ? 'err'
+        : 'warn';
+    return '<div class="msg $kind" role="status" id="service-reminder">'
+        '${esc('$text$who')}$link</div>';
+  }
+
   Future<void> _send(
     HttpRequest req,
     WebUser user,
@@ -483,7 +530,13 @@ class OwnerWeb {
     String? title,
     int status = 200,
     String searchQuery = '',
-  }) {
+  }) async {
+    final banner = _serviceBanner(
+      await subs.service(user.tenantId),
+      user,
+      lang,
+      active,
+    );
     final other = lang == 'am' ? 'en' : 'am';
     final params = {...req.uri.queryParameters}..remove('lang');
     final switchTo = Uri(
@@ -495,7 +548,7 @@ class OwnerWeb {
       return s.length > 400 ? req.uri.path : s;
     }
 
-    return sendPage(
+    await sendPage(
       req.response,
       status,
       frame(
@@ -506,7 +559,7 @@ class OwnerWeb {
         areaName: user.cafe,
         nav: _nav(user, lang),
         active: active,
-        body: body,
+        body: '$banner$body',
         userName: user.name,
         userRole: _t(user.role, lang),
         csrf: user.csrf,
@@ -1269,16 +1322,22 @@ class OwnerWeb {
         }
       }
     }
-    final until = await subs.paidUntil(user.tenantId);
-    final now = clock();
+    final v = await subs.service(user.tenantId);
+    final until = v.until;
     final b = StringBuffer();
     if (message != null) b.write(msg('ok', message));
     if (error != null) b.write(msg('err', error));
-    final daysLeft = until?.difference(now).inDays;
+    final label = switch (v.state) {
+      ServiceState.trial => _t('trialUntil', lang),
+      ServiceState.ended => _t('endedOn', lang),
+      _ => _t('paidUntil', lang),
+    };
     b.write(
-      '<div class="kpis"><div class="kpi${daysLeft == null || daysLeft < 7 ? ' warn' : ''}">'
-      '<span>${esc(_t('paidUntil', lang))}</span>'
-      '<b>${until == null ? esc(_t('notPaid', lang)) : fmtDate(until)}</b></div></div>',
+      '<div class="kpis"><div class="kpi${v.remind ? ' warn' : ''}">'
+      '<span>${esc(label)}</span>'
+      '<b>${until == null ? esc(_t('notPaid', lang)) : fmtDate(until)}</b>'
+      '${v.daysLeft > 0 ? '<span class="mut">${esc(_days(v.daysLeft, lang))}</span>' : ''}'
+      '</div></div>',
     );
     if (user.owner) {
       b.write(

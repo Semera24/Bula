@@ -24,6 +24,7 @@ class CloudConfig {
     this.publicUrl,
     this.migrateOnStart = true,
     this.trustProxy = false,
+    this.production = false,
   });
 
   /// Address the HTTP server listens on. Default 127.0.0.1: behind Caddy on
@@ -52,6 +53,10 @@ class CloudConfig {
   /// the proxy's network; see http_util.clientAddress.
   final bool trustProxy;
 
+  /// `BULA_PRODUCTION=true`: the server refuses to start with settings that
+  /// are only safe on a test machine (see [productionProblems]).
+  final bool production;
+
   /// Variables:
   /// - `BULA_HOST` (127.0.0.1), `BULA_PORT` (8080), `BULA_PUBLIC_URL`
   /// - `PGHOST` (127.0.0.1), `PGPORT` (5432), `PGDATABASE` (bula)
@@ -61,6 +66,8 @@ class CloudConfig {
   ///   or private network)
   /// - `BULA_SECURE_COOKIES` (true), `BULA_MIGRATE_ON_START` (true),
   ///   `BULA_TRUST_PROXY` (false)
+  /// - `BULA_PRODUCTION` (false): refuse unsafe settings, see
+  ///   [productionProblems]
   factory CloudConfig.fromEnv(Map<String, String> env) {
     String need(String k) {
       final v = env[k];
@@ -91,7 +98,7 @@ class CloudConfig {
       'require' => true,
       _ => throw ConfigError('BULA_DB_SSL must be require or disable'),
     };
-    return CloudConfig(
+    final config = CloudConfig(
       host: env['BULA_HOST']?.isNotEmpty == true
           ? env['BULA_HOST']!
           : '127.0.0.1',
@@ -110,8 +117,31 @@ class CloudConfig {
       publicUrl: env['BULA_PUBLIC_URL'],
       migrateOnStart: flag('BULA_MIGRATE_ON_START', true),
       trustProxy: flag('BULA_TRUST_PROXY', false),
+      production: flag('BULA_PRODUCTION', false),
     );
+    if (config.production) {
+      final problems = config.productionProblems();
+      if (problems.isNotEmpty) {
+        throw ConfigError('BULA_PRODUCTION is on, but: ${problems.join('; ')}');
+      }
+    }
+    return config;
   }
+
+  /// Settings that are fine on a test machine but unsafe on the real
+  /// server (from Weraje Ale's WERAJE_PRODUCTION). Empty when all is well.
+  /// Names only the variable, never a value.
+  List<String> productionProblems() => [
+    if (!secureCookies) 'BULA_SECURE_COOKIES must be true',
+    if (!(publicUrl ?? '').startsWith('https://'))
+      'BULA_PUBLIC_URL must start with https://',
+    if (api.password.length < 16)
+      'BULA_API_PASSWORD must be at least 16 characters',
+    if (owner != null && owner!.user == api.user)
+      'BULA_API_USER must not be the tables owner (PGUSER)',
+    if (!trustProxy)
+      'BULA_TRUST_PROXY must be true (the server runs behind Caddy)',
+  ];
 
   Endpoint endpoint(DbLogin login) => Endpoint(
     host: dbHost,

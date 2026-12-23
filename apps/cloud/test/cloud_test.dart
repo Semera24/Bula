@@ -210,6 +210,7 @@ void main() {
       'cloud_0001_web_auth',
       'cloud_0002_subscriptions',
       'cloud_0003_accounts',
+      'cloud_0004_service',
     ]);
     expect(await migrate(owner, apiRole: config.api.user), isEmpty);
     await checkSchema(pool);
