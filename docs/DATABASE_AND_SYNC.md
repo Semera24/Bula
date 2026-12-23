@@ -147,6 +147,12 @@ A visit closes only when every order is served or cancelled, no adjustment is pe
 
 The kitchen stream gets orders with every `*_santim` field removed, at any depth (line prices too).
 
+## Devices following the hub (app ↔ hub wiring, stage 1)
+
+A staff device loads `GET /v1/snapshot` (its business state as of a hub `seq`), then follows `/v1/stream?after_seq=<seq>`. Both are scoped the same way: counter devices see every business entity, the kitchen sees orders only and never a `*_santim` field, the payment phone sees nothing. `HubMirror` (hub_core) applies the streamed events with the same `projectEntity` rule as the hub and the cloud, so a device's copy equals a fresh snapshot (tested after a full café day, from the start and from the middle). `HubLink` keeps one device connected over the pinned TLS link: snapshot once, follow the stream, reconnect with backoff and catch up from the last event, load a new snapshot when the hub asks (`resnapshot`) or another hub writer took over, and stop for good when the device is unknown or revoked. Commands still go through `LanClient.send` (same command id on every retry).
+
+Known limit: the snapshot carries every business entity the hub holds, closed visits included. Fine for a pilot; before a café has months of history it should send only open visits and recent days.
+
 ## Sync (hub → cloud)
 
 1. The hub's `event` table is the outbox: `unsyncedEvents()` returns events in `seq` order.
@@ -234,6 +240,6 @@ Cloud → hub (guest QR orders, menu edits from the web dashboard) goes the othe
 
 - **Not yet on a Zergaw server.** Tested on PostgreSQL 17.12 on this laptop. The server setup (TLS, backups, roles, firewall) is part of BULA-403/503.
 - Cloud API and transport: the HTTPS endpoint, hub authentication and the hub-side upload loop. The cloud API language is open: see D-26.
-- The prototype app still uses its in-memory demo store. Connecting the screens to the hub commands is the next build step (BULA-105/201/202).
+- The prototype app still uses its in-memory demo store. Stage 1 of the wiring is done (below); the screens move to it in stage 2.
 - Stock, expenses, tip payouts, SMS payment matching and reports tables come in later schema versions.
 - Key custody for the encrypted hub database (BULA-105/402).

@@ -248,3 +248,13 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - Tests: cloud 72 (was 60): `test/service_config_test.dart` (10, no database) and two end-to-end trial tests in `pay_test.dart` (trial, day-8 reminder in both languages, manager without the link, code after the trial, ended still readable, list leaves after 7 days; settings, viewer refused, trial 0).
 - Amharic reminder text checked by Claude, not by a native speaker.
 - Not done: the hub reading the service (the hub's subscription check), phone notifications (the app is not wired to the cloud yet), a look in a browser.
+
+## 2026-12-23 — App ↔ hub wiring, stage 1: snapshot, mirror, live link (branch hub/stage1)
+
+- Owner: "Start with the hub" (connect the staff app to the hub before Phase 3). Plan: stage 1 engine pieces (this entry); stage 2 the screens read and write through the hub (a hub-backed `RestaurantRepository`); stage 3 the hub runs inside the app on the hub phone, with pairing; stage 4 a test on the A36.
+- `Hub.snapshotFor(role)` and `GET /v1/snapshot`: business state as of a `seq`, scoped like the stream (counter: all; kitchen: orders without money; payment phone: none).
+- `HubMirror` (pure Dart): loads a snapshot and applies streamed events with `projectEntity`; throws `MirrorReset` when another hub writer took over or an event needs an entity it never saw.
+- `HubLink`: connect, snapshot, follow the stream, reconnect with backoff and catch up, re-snapshot on request, `refused` for unknown or revoked devices, `send` for commands.
+- Fix found by the tests: the stream server never read what a device sent, so a device's hang-up was noticed only at the ping timeout (about 10 s). It now drains incoming frames; the LAN tests went from 44 s to 4 s.
+- Tests: `test/mirror_test.dart` 10 (4 without network: full café day from the start and from the middle equals a fresh snapshot; kitchen sees no money; old events ignored and resets; 6 over pinned TLS: two tablets see each other's changes, catch-up without a new snapshot, kitchen without money, unknown device refused, revoked while live, hub unreachable).
+- Not done: the screens still use demo data (stage 2); the snapshot sends closed visits too (limit noted in DATABASE_AND_SYNC).

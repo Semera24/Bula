@@ -894,6 +894,45 @@ class Hub {
     ];
   }
 
+  /// The business state a device of [role] may see, as of [seq]: what it
+  /// loads before following the event stream from that seq (`/v1/snapshot`,
+  /// then `/v1/stream?after_seq=<seq>`). Scoped like the stream: the
+  /// kitchen gets orders only and never money; the payment phone gets
+  /// nothing; counter devices get every business entity.
+  Map<String, Object?> snapshotFor(DeviceRole role) {
+    final entities = <Map<String, Object?>>[];
+    for (final MapEntry(key: table, value: ids) in _domainIds.entries) {
+      for (final id in ids) {
+        final e = _entities[id];
+        if (e == null) continue;
+        final Map<String, Object?> state;
+        switch (role) {
+          case DeviceRole.kitchen:
+          case DeviceRole.display:
+            if (table != 'customer_order') continue;
+            state = _withoutMoney(e.state);
+          case DeviceRole.paymentPhone:
+            continue;
+          case DeviceRole.hub:
+          case DeviceRole.pos:
+            state = e.state;
+        }
+        entities.add({
+          'table': table,
+          'id': id,
+          'revision': e.revision,
+          'state': state,
+        });
+      }
+    }
+    return {
+      'hub_id': hubId,
+      'writer_generation': writerGeneration,
+      'seq': _seq,
+      'entities': entities,
+    };
+  }
+
   Map<String, Object?> stats() => {
     'hub_id': hubId,
     'writer_generation': writerGeneration,

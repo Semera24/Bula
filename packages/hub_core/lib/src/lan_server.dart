@@ -157,6 +157,9 @@ class LanServer {
         final result = hub.handle(cmd, authDevice: device);
         return await _json(req, result.httpStatus, result.toJson());
       }
+      if (req.method == 'GET' && path == '/v1/snapshot') {
+        return await _json(req, 200, hub.snapshotFor(device.role));
+      }
       if (req.method == 'GET' && path == '/v1/stats') {
         return await _json(req, 200, hub.stats());
       }
@@ -198,7 +201,9 @@ class LanServer {
       if (scoped == null) return;
       ws.add(jsonEncode({'kind': 'event', ...scoped.toJson()}));
     });
-    await ws.done.catchError((Object _) {});
+    // Read (and drop) what the device sends, so its close frame is seen
+    // at once; without a listener a hang-up waited for the ping timeout.
+    await ws.drain<void>().catchError((Object _) {});
     await sub.cancel();
     _sockets.remove(ws);
   }
