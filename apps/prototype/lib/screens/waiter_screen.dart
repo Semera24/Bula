@@ -219,7 +219,9 @@ List<DiningTable> sortTables(List<DiningTable> tables, TableSort sort) {
 Bilingual _areaName(String a) => switch (a) {
   'indoor' => const Bilingual('Indoor', 'ውስጥ'),
   'terrace' => const Bilingual('Terrace', 'በረንዳ'),
-  _ => const Bilingual('VIP', 'ቪአይፒ'),
+  'vip' => const Bilingual('VIP', 'ቪአይፒ'),
+  // An area the owner named: shown as typed.
+  _ => Bilingual(a, a),
 };
 
 class _Summary extends StatelessWidget {

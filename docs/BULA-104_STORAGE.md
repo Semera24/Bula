@@ -66,6 +66,7 @@ The menu, table, tax, visit, order, order line and payment tables, generated fro
   - a wrong key or a missing key is refused;
   - without a key the file is plain SQLite: development and tests only.
   - **Key custody is not built:** owner unlock after boot, a recovery key that wraps the database key, Android Keystore. That is BULA-105/402, under decision D-16: the owner unlocks after a reboot, and encryption is not weakened to start unattended.
+  - Interim (D-43, stage 2b): the staff app derives the key from the owner's unlock phrase (`storeKeyFromPhrase`, PBKDF2-HMAC-SHA-256) and keeps only its salt and a check value. The app's own `pubspec.yaml` repeats the `sqlite3: source: sqlite3mc` hook option, because Flutter reads hook options from the app only; without it the app loads plain SQLite and the store refuses to open.
 
 ## 3. Tests (`packages/hub_core`)
 

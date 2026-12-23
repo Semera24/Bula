@@ -9,6 +9,10 @@ import 'models.dart';
 /// interface, so the approved screens move to real data without redesign.
 /// Screens must depend only on this interface, never on lib/demo/.
 abstract interface class RestaurantRepository implements Listenable {
+  /// Made-up café data (the demo). Only then may screens add sample figures
+  /// to make the demo look lived-in; real data is shown as it is.
+  bool get isDemo;
+
   String get restaurantName;
   Bilingual get restaurantArea;
 
@@ -120,4 +124,16 @@ abstract interface class RestaurantRepository implements Listenable {
   /// done (order started, served, table paid).
   List<StaffAlert> get alerts;
   void acknowledgeAlert(int id);
+
+  /// Changes that did not happen, newest last, for the app to show. The demo
+  /// never refuses; the hub refuses what its rules forbid (D-42).
+  List<Refusal> get refusals;
+
+  /// True while the café has no tables, menu or tax setting yet (hub mode,
+  /// before first-run setup is finished). The demo is always set up.
+  bool get needsSetup;
+
+  /// Writes the owner's first-run choices (tables, menu, tax, name). Sent in
+  /// the signed-in owner's name. The demo ignores it.
+  void completeSetup(CafeSetup setup);
 }

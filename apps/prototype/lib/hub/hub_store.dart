@@ -18,15 +18,6 @@ import '../domain/models.dart';
 import '../domain/restaurant_repository.dart';
 import 'hub_port.dart';
 
-/// Why a change did not happen, for the screen to show.
-class Refusal {
-  const Refusal(this.action, this.message);
-  final String action;
-  final String message;
-  @override
-  String toString() => '$action: $message';
-}
-
 class HubRestaurantStore extends ChangeNotifier
     implements RestaurantRepository {
   HubRestaurantStore({
@@ -35,6 +26,7 @@ class HubRestaurantStore extends ChangeNotifier
     required this.restaurantName,
     required this.restaurantArea,
     required this.verifyPin,
+    this.onProfile,
   }) {
     _sub = port.events.listen(_onEvent);
   }
@@ -45,16 +37,21 @@ class HubRestaurantStore extends ChangeNotifier
   final String? Function() actor;
 
   @override
-  final String restaurantName;
+  String restaurantName;
   @override
-  final Bilingual restaurantArea;
+  Bilingual restaurantArea;
+
+  /// Saves a changed café name and area (kept on this device, not on the
+  /// hub yet).
+  final void Function(String name, String area)? onProfile;
 
   /// Checks a staff PIN (kept on this device; never sent to the hub).
   final bool Function(String staffId, String pin) verifyPin;
   late final StreamSubscription<hc.HubEvent> _sub;
   var _commandNo = 0;
 
-  /// Changes the hub refused, newest last; the screens show them.
+  /// Changes the hub refused, newest last; the app shows them.
+  @override
   final List<Refusal> refusals = [];
 
   @override
@@ -228,6 +225,76 @@ class HubRestaurantStore extends ChangeNotifier
   @override
   void setItemPrice(String itemId, int priceSantim) =>
       _setItem(itemId, price: priceSantim);
+
+  @override
+  bool get isDemo => false;
+
+  // ---------- first-run setup ----------
+
+  bool get _hasTax => hc.currentTaxSetting(_v, _nowIso) != null;
+
+  @override
+  bool get needsSetup => tables.isEmpty || menu.isEmpty || !_hasTax;
+
+  /// Writes what is still missing, so an interrupted setup can be finished
+  /// without making the tables or the menu twice.
+  @override
+  void completeSetup(CafeSetup setup) {
+    if (actor() == null) {
+      _refuse('Setup', 'Sign in first.');
+      return;
+    }
+    final name = setup.name.trim(), area = setup.area.trim();
+    if (name.isNotEmpty) {
+      restaurantName = name;
+      restaurantArea = Bilingual(area, area);
+      onProfile?.call(name, area);
+    }
+    if (!_hasTax && !_sendTax(setup.tax)) return;
+    if (tables.isEmpty) {
+      for (final t in setup.tables) {
+        if (!_send('Tables', 'dining_table.set', _newId('table'), {
+          'label': t.label,
+          'area': t.area,
+          'seats': t.seats,
+          'active': true,
+        })) {
+          return;
+        }
+      }
+    }
+    if (menu.isEmpty) {
+      final sections = <String, String>{};
+      var sort = 0;
+      for (final item in setup.menu) {
+        final cat = sections[item.section] ??= () {
+          final id = _newId('cat');
+          final (en, am) = item.section == 'drinks'
+              ? ('Drinks', 'መጠጦች')
+              : ('Food', 'ምግብ');
+          _send('Menu', 'menu_category.set', id, {
+            'name_en': en,
+            'name_am': am,
+            'sort': item.section == 'drinks' ? 1 : 2,
+            'active': true,
+          });
+          return id;
+        }();
+        final am = item.name.am.trim().isEmpty ? item.name.en : item.name.am;
+        if (!_send('Menu', 'menu_item.set', _newId('item'), {
+          'category_id': cat,
+          'name_en': item.name.en.trim(),
+          'name_am': am.trim(),
+          'price_santim': item.priceSantim,
+          'available': true,
+          'sort': sort++,
+        })) {
+          return;
+        }
+      }
+    }
+    notifyListeners();
+  }
 
   // ---------- tables ----------
 
@@ -501,11 +568,13 @@ class HubRestaurantStore extends ChangeNotifier
   /// A new setting from now on: the hub never edits one, so bills already
   /// taken keep their rates.
   @override
-  void setTaxSettings(TaxSettings s) {
+  void setTaxSettings(TaxSettings s) => _sendTax(s);
+
+  bool _sendTax(TaxSettings s) {
     final from = s.effectiveFrom.toUtc().isAfter(port.now().toUtc())
         ? s.effectiveFrom.toUtc()
         : port.now().toUtc();
-    _send('Tax', 'tax_setting.set', _newId('tax'), {
+    return _send('Tax', 'tax_setting.set', _newId('tax'), {
       'service_bp': s.serviceBp,
       'vat_bp': s.vatBp,
       'prices_include_vat': s.pricesIncludeVat,

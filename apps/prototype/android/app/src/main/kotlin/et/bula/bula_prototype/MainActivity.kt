@@ -28,6 +28,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Hub mode: where the café hub's files live (app-private storage,
+        // not backed up: allowBackup is off, D-39).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bula/storage")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "filesDir") {
+                    result.success(filesDir.absolutePath)
+                } else {
+                    result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bula/alert_sound")
             .setMethodCallHandler { call, result ->
                 if (call.method != "play") {

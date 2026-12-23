@@ -36,7 +36,8 @@ class OwnerOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final repo = context.repo;
     final sales = repo.hourlySalesSantim.fold(0, (s, v) => s + v);
-    final orderCount = 86 + repo.orders.length;
+    // The demo adds a morning's worth of earlier orders and a trend.
+    final orderCount = (repo.isDemo ? 86 : 0) + repo.orders.length;
     final tips = repo.tips.fold(0, (s, t) => s + t.totalSantim);
     final w = MediaQuery.sizeOf(context).width;
     final kpiCols = w >= 900 ? 4 : 2;
@@ -46,7 +47,7 @@ class OwnerOverview extends StatelessWidget {
         value: formatBirr(sales),
         icon: Icons.trending_up_rounded,
         color: BulaColors.green,
-        delta: '+12%',
+        delta: repo.isDemo ? '+12%' : null,
       ),
       KpiCard(
         label: context.t('ordersCount'),
@@ -56,7 +57,7 @@ class OwnerOverview extends StatelessWidget {
       ),
       KpiCard(
         label: context.t('avgTicket'),
-        value: formatBirr(sales ~/ orderCount),
+        value: formatBirr(orderCount == 0 ? 0 : sales ~/ orderCount),
         icon: Icons.local_dining_rounded,
         color: BulaColors.accent,
       ),
@@ -245,18 +246,22 @@ class _TopDishes extends StatelessWidget {
   Widget build(BuildContext context) {
     final menu = context.repo.menu;
     final counts = <String, int>{
-      'm-kitfo': 31,
-      'm-beyaynetu': 27,
-      'm-doro': 22,
-      'm-buna': 64,
-      'm-shiro': 25,
+      // Earlier sales, in the demo only.
+      if (context.repo.isDemo) ...{
+        'm-kitfo': 31,
+        'm-beyaynetu': 27,
+        'm-doro': 22,
+        'm-buna': 64,
+        'm-shiro': 25,
+      },
     };
     for (final o in context.repo.orders) {
       for (final l in o.lines) {
         counts[l.item.id] = (counts[l.item.id] ?? 0) + l.qty;
       }
     }
-    final top = counts.entries.toList()
+    final onMenu = {for (final m in menu) m.id};
+    final top = counts.entries.where((e) => onMenu.contains(e.key)).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return Card(
       child: Padding(

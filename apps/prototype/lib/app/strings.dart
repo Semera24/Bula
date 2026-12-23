@@ -534,6 +534,50 @@ const Map<String, (String, String)> _s = {
   ),
   'resetPin': ('Forgot PIN: new invite code', 'ፒን ረሳ፦ አዲስ የግብዣ ኮድ'),
   'gotIt': ('Done', 'ጨርሻለሁ'),
+  // Hub mode: refusals, first start, unlock after a restart (D-16, D-43).
+  'notDone': ('Not done', 'አልተደረገም'),
+  'hubCreateTitle': ('Make this phone the café hub', 'ይህን ስልክ የካፌው ማዕከል ያድርጉት'),
+  'hubCreateSub': (
+    'The café\'s records are kept on this phone, locked with your unlock phrase.',
+    'የካፌው መዝገብ በዚህ ስልክ ላይ ይቀመጣል፤ በመክፈቻ ሐረግዎ ይቆለፋል።',
+  ),
+  'unlockPhrase': (
+    'Unlock phrase (at least 10 characters)',
+    'የመክፈቻ ሐረግ (ቢያንስ 10 ፊደል)',
+  ),
+  'unlockPhrase2': ('Unlock phrase again', 'የመክፈቻ ሐረግ ድጋሚ'),
+  'unlockPhraseWarn': (
+    'Write it down and keep it safe. After every restart the hub opens only with this phrase. Without it the records on this phone cannot be opened.',
+    'ጽፈው በጥንቃቄ ያስቀምጡት። ስልኩ እንደገና ሲነሳ ማዕከሉ የሚከፈተው በዚህ ሐረግ ብቻ ነው። ያለ እሱ በዚህ ስልክ ያለው መዝገብ አይከፈትም።',
+  ),
+  'hubCreate': ('Create the café', 'ካፌውን ፍጠር'),
+  'hubWorking': ('Locking the records…', 'መዝገቡን በመቆለፍ ላይ…'),
+  'hubUnlockTitle': ('Unlock the café hub', 'የካፌውን ማዕከል ይክፈቱ'),
+  'hubUnlockSub': (
+    'The phone restarted. The owner opens the hub with the unlock phrase.',
+    'ስልኩ እንደገና ተነስቷል። ባለቤቱ ማዕከሉን በመክፈቻ ሐረጉ ይከፍታል።',
+  ),
+  'unlock': ('Unlock', 'ክፈት'),
+  'unlocking': ('Opening…', 'በመክፈት ላይ…'),
+  'errPhrase': ('Unlock phrase does not match', 'የመክፈቻ ሐረጉ አይዛመድም'),
+  'errPhraseShort': ('At least 10 characters', 'ቢያንስ 10 ፊደል'),
+  'errName': ('Enter a name', 'ስም ያስገቡ'),
+  'wrongPhrase': ('Wrong unlock phrase', 'የተሳሳተ የመክፈቻ ሐረግ'),
+  'hubFailed': ('The hub could not open: {e}', 'ማዕከሉ ሊከፈት አልቻለም፦ {e}'),
+  'stepMenu': ('Menu', 'ሜኑ'),
+  'menuHow': (
+    'Add what you sell. You can add more and change prices later.',
+    'የሚሸጡትን ያክሉ። በኋላ ተጨማሪ ማከልና ዋጋ መቀየር ይችላሉ።',
+  ),
+  'itemName': ('Name', 'ስም'),
+  'itemNameAm': ('Name in Amharic (optional)', 'ስም በአማርኛ (አማራጭ)'),
+  'itemPrice': ('Price (ETB)', 'ዋጋ (ብር)'),
+  'sectionDrinks': ('Drinks', 'መጠጦች'),
+  'sectionFood': ('Food', 'ምግብ'),
+  'addItem': ('Add', 'ጨምር'),
+  'errPrice': ('Enter a price, e.g. 45 or 25.75', 'ዋጋ ያስገቡ፣ ለምሳሌ 45 ወይም 25.75'),
+  'errMenuEmpty': ('Add at least one item', 'ቢያንስ አንድ ያክሉ'),
+  'errTablesEmpty': ('Add at least one table', 'ቢያንስ አንድ ጠረጴዛ ያክሉ'),
 };
 
 String tr(String key, String lang) {

@@ -268,3 +268,15 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - The app now depends on `hub_core`; the web build still compiles (checked, 113 s) because nothing on the web path imports `lib/hub/`.
 - Tests: prototype 70 (7 new in `test/hub_store_test.dart`: reading, a whole table end to end with the screens' total equal to the hub's, adjustments and four-eyes, kitchen refusal and alerts, permissions on menu and tax, refusals, PIN lockout).
 - Not done (stage 2b): the screens showing refusals; the first-run menu and table set-up in hub mode; the Wi-Fi port with instant local feedback; a hub-mode start in the app.
+
+## 2026-12-23 — App ↔ hub wiring, stage 2b: hub mode on one phone (branch hub/stage1)
+
+- D-42 recorded as accepted by the owner ("Accept, start 2b").
+- Refusals on every screen: `RestaurantRepository.refusals`; the app shows each new one as a notice with the hub's reason ("Not done · Tip: …"). The demo never refuses.
+- Hub-mode start (`BULA_DEMO=false`, Android; a desktop with `BULA_HUB_DIR`): `lib/app/hub_boot.dart` (no hub types), `lib/hub/hub_boot_io.dart` (create and unlock), `lib/screens/hub_gate_screen.dart` (create the café, unlock after a restart). Web builds import a stub through a conditional import: checked, `flutter build web` succeeds and its JavaScript has no hub code.
+- Key: from the owner's unlock phrase (D-43, proposed for review). PINs checked on the phone under that key. `Hub.deviceById` and `storeKeyFromPhrase` / `hmacSha256` / `sameBytes` added to hub_core (PBKDF2 and HMAC checked against RFC test vectors).
+- First-run setup in hub mode: a menu step is added; Finish writes tax, tables (T1…, VIP 1…) and the menu, then opens the owner screen. Setup is owner only in hub mode; demo-only routes (welcome, sign-up, join, demo tour, guest menu) go to sign-in.
+- Found and fixed while testing a fresh café: the owner dashboard showed built-in sample figures (86 extra orders, "+12%", top-dish counts) and crashed on an empty café; now only when `repo.isDemo`. The setup screen's bottom row overflowed a 390-px phone on the last step (an older bug, also in the demo); the button now shrinks. A "nothing added" notice no longer covers the Continue button.
+- Found: Flutter takes sqlite3 hook options from the app's pubspec only; the app now asks for SQLite3MultipleCiphers itself (same 2.2 MB binary as D-25; checked by hash).
+- Tests: prototype 82 (9 new in `test/hub_boot_test.dart` on the real encrypted store; 3 new widget tests in `test/hub_mode_app_test.dart`: create and set up, unlock with a wrong then right phrase, refusal notice); hub_core +5 (`test/key_derivation_test.dart`).
+- Not done: building and running the hub-mode APK on the A36 (stage 4; the Android build fetches the sqlite3mc Android binaries); adding staff in hub mode (stage 3, with pairing); the Wi-Fi port for other phones; the payments step's choices are not stored (as in the demo); seats per table are 4 (VIP 6) until a table editor exists.

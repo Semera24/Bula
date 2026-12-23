@@ -154,6 +154,8 @@ A staff device loads `GET /v1/snapshot` (its business state as of a hub `seq`), 
 
 Stage 2a: `apps/prototype/lib/hub/` holds `HubRestaurantStore`, the screens' `RestaurantRepository` on hub data, through a `HubPort` (`LocalHubPort`: the hub in the same process, for the hub phone and tests). `visit.open` takes an optional `guests` (1..50), and `visit.request_bill` marks the bill asked for; both live in the visit's state only, not in table columns (staff display, not bookkeeping).
 
+Stage 2b (hub mode on one phone): a build with `--dart-define=BULA_DEMO=false` on Android runs the café hub inside the app. First start: the owner creates the café (name, PIN, unlock phrase); the app makes an encrypted SQLite hub in its private storage with the owner and this phone as genesis records, then setup writes tax (`tax_setting.set`), tables (`dining_table.set`) and the menu (`menu_category.set`, `menu_item.set`) in the owner's name. After a restart the owner types the unlock phrase (D-16, D-43). Files: `hub.db` (encrypted), `unlock.json` (salt, rounds, check value; written last, so a half-finished create is started again), `cafe.json` (ids, name, area), `pins.json` (PIN checks under the database key; PINs never go to the hub, D-42). Every refused change is shown on screen with the hub's reason. Other phones over Wi-Fi are stage 3.
+
 Known limit: the snapshot carries every business entity the hub holds, closed visits included. Fine for a pilot; before a café has months of history it should send only open visits and recent days.
 
 ## Sync (hub → cloud)

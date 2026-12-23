@@ -1,6 +1,7 @@
-// BULA-103 interactive UI prototype. Mock data only (lib/demo/); screens use
-// the RestaurantRepository interface (lib/domain/) so real data can replace
-// the demo store later without changing the screens.
+// Bula staff app. Demo builds (default) use made-up data (lib/demo/). With
+// --dart-define=BULA_DEMO=false on a phone it is hub mode: the café hub runs
+// on this device (lib/hub/), created or unlocked by the owner first (D-16,
+// D-43). Screens use only the RestaurantRepository interface (lib/domain/).
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -8,14 +9,22 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:material_ui/material_ui.dart';
 
 import 'app/access.dart';
+import 'app/hub_boot.dart';
+import 'app/hub_boot_none.dart'
+    if (dart.library.io) 'hub/hub_boot_io.dart'
+    as boot;
 import 'app/scope.dart';
+import 'app/strings.dart';
 import 'app/theme.dart';
 import 'demo/demo_store.dart';
+import 'domain/models.dart';
+import 'domain/restaurant_repository.dart';
 import 'screens/about_screen.dart';
 import 'screens/access_denied_screen.dart';
 import 'screens/admin_web_screen.dart';
 import 'screens/cashier_screen.dart';
 import 'screens/kitchen_screen.dart';
+import 'screens/hub_gate_screen.dart';
 import 'screens/launcher_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -30,19 +39,76 @@ import 'screens/waiter_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'widgets/staff_shell.dart';
 
-void main() => runApp(const BulaPrototype());
+void main() =>
+    runApp(BulaPrototype(hubBoot: kDemoMode ? null : boot.platformHubBoot()));
 
 class BulaPrototype extends StatefulWidget {
-  const BulaPrototype({super.key});
+  const BulaPrototype({super.key, this.hubBoot});
+
+  /// Hub mode: the café hub on this device. Null: demo data.
+  final HubBoot? hubBoot;
   @override
   State<BulaPrototype> createState() => _BulaPrototypeState();
 }
 
+/// Routes that belong to the demo (its sign-up story, and the guest QR menu,
+/// which reaches a real café over the web later); hub mode signs in instead.
+const _demoOnlyRoutes = {'/', '/register', '/join', '/demo', '/menu'};
+
 class _BulaPrototypeState extends State<BulaPrototype> {
-  // The only place the demo store is created. Swap here for the hub client.
-  final repo = DemoRestaurantStore();
+  /// Null in hub mode until the owner creates or unlocks the hub.
+  RestaurantRepository? repo;
   final navigatorKey = GlobalKey<NavigatorState>();
+  final messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final SessionState session = _startSession();
+  String initialRoute = '/';
+  var _refusalsSeen = 0;
+
+  bool get hubMode => widget.hubBoot != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!hubMode) _use(DemoRestaurantStore());
+  }
+
+  void _use(RestaurantRepository r) {
+    repo = r;
+    _refusalsSeen = r.refusals.length;
+    r.addListener(_showRefusals);
+  }
+
+  /// Every change the hub refused is shown, with its reason (D-42).
+  void _showRefusals() {
+    final list = repo!.refusals;
+    if (list.length <= _refusalsSeen) {
+      _refusalsSeen = list.length;
+      return;
+    }
+    final r = list.last;
+    _refusalsSeen = list.length;
+    messengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const Key('refusal'),
+          content: Text(
+            '${tr('notDone', session.lang)} · ${r.action}: ${r.message}',
+          ),
+        ),
+      );
+  }
+
+  void _opened(HubOpened o, {required bool created}) => setState(() {
+    _use(o.repo);
+    if (created) {
+      // The owner just chose their PIN; setup continues in their name.
+      session.signIn(o.ownerId);
+      initialRoute = '/onboarding';
+    } else {
+      initialRoute = o.repo.needsSetup ? '/onboarding' : '/login';
+    }
+  });
 
   // Deep links (web hash URL, or Android `--es route`) may carry ?lang=am.
   // Demo builds only: `as=<staff id>` starts signed in, for screenshots.
@@ -52,7 +118,10 @@ class _BulaPrototypeState extends State<BulaPrototype> {
     ).queryParameters;
     final s = SessionState()..lang = q['lang'] == 'am' ? 'am' : 'en';
     final as = q['as'];
-    if (kDemoMode && as != null && repo.staffById(as) != null) s.signIn(as);
+    final r = repo;
+    if (kDemoMode && as != null && r != null && r.staffById(as) != null) {
+      s.signIn(as);
+    }
     s.onLocked = () => navigatorKey.currentState?.pushNamedAndRemoveUntil(
       '/login',
       (_) => false,
@@ -62,6 +131,7 @@ class _BulaPrototypeState extends State<BulaPrototype> {
 
   @override
   void dispose() {
+    repo?.removeListener(_showRefusals);
     session.dispose();
     super.dispose();
   }
@@ -87,7 +157,22 @@ class _BulaPrototypeState extends State<BulaPrototype> {
   };
 
   @override
-  Widget build(BuildContext context) => AppScope(
+  Widget build(BuildContext context) {
+    final repo = this.repo;
+    if (repo == null) {
+      return ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => HubGateApp(
+          boot: widget.hubBoot!,
+          session: session,
+          onOpened: _opened,
+        ),
+      );
+    }
+    return _app(repo);
+  }
+
+  Widget _app(RestaurantRepository repo) => AppScope(
     repo: repo,
     session: session,
     // Any touch counts as activity for the inactivity lock.
@@ -97,6 +182,8 @@ class _BulaPrototypeState extends State<BulaPrototype> {
         listenable: session,
         builder: (context, _) => MaterialApp(
           navigatorKey: navigatorKey,
+          scaffoldMessengerKey: messengerKey,
+          initialRoute: initialRoute,
           title: 'Bula',
           debugShowCheckedModeBanner: false,
           theme: bulaTheme(),
@@ -109,12 +196,21 @@ class _BulaPrototypeState extends State<BulaPrototype> {
           ],
           onGenerateRoute: (s) {
             final uri = Uri.parse(s.name ?? '/');
-            final path = routes.containsKey(uri.path) ? uri.path : '/';
+            var path = routes.containsKey(uri.path) ? uri.path : '/';
+            if (hubMode && _demoOnlyRoutes.contains(path)) path = '/login';
             final me = session.staffId == null
                 ? null
                 : repo.staffById(session.staffId!);
-            // Route guard (QA-001). Default deny lives in accessFor.
-            final WidgetBuilder b = switch (accessFor(path, me)) {
+            // Route guard (QA-001). Default deny lives in accessFor. In hub
+            // mode first-run setup writes the café's data: owner only.
+            final access = hubMode && path == '/onboarding'
+                ? (me == null
+                      ? RouteAccess.needsSignIn
+                      : me.role == StaffRole.owner
+                      ? RouteAccess.allowed
+                      : RouteAccess.denied)
+                : accessFor(path, me);
+            final WidgetBuilder b = switch (access) {
               // Staff screens get the bottom bar / sidebar. The back office
               // has its own web layout.
               RouteAccess.allowed

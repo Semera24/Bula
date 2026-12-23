@@ -10,6 +10,7 @@ export 'src/domain_commands.dart';
 export 'src/hub.dart';
 export 'src/hub_link.dart';
 export 'src/journal.dart';
+export 'src/key_derivation.dart';
 export 'src/lan_client.dart';
 export 'src/lan_server.dart';
 export 'src/mirror.dart';

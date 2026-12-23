@@ -498,6 +498,10 @@ class Hub {
     }
   }
 
+  /// The device with [id] (or null). For the hub phone's own screens, which
+  /// talk to the hub in-process and hold no token.
+  DeviceRecord? deviceById(String id) => _devicesById[id];
+
   /// Resolves a bearer token to its device (or null).
   DeviceRecord? deviceForToken(String token) =>
       _devicesByTokenHash[hashToken(token)];

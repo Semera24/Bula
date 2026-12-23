@@ -64,6 +64,17 @@ class DemoRestaurantStore extends ChangeNotifier
     notifyListeners();
   }
 
+  @override
+  bool get isDemo => true;
+
+  // The demo never refuses and is always set up.
+  @override
+  List<Refusal> get refusals => const [];
+  @override
+  bool get needsSetup => false;
+  @override
+  void completeSetup(CafeSetup setup) {}
+
   MenuItem _item(String id) => _menu.firstWhere((m) => m.id == id);
 
   void _seed() {

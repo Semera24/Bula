@@ -513,3 +513,56 @@ int orderShareSantim(Order o, int santim) {
   final base = santim + service;
   return o.tax.pricesIncludeVat ? base : base + applyBp(base, o.tax.vatBp);
 }
+
+/// Why a change did not happen, for the screen to show (hub mode: the hub
+/// refused it, or it is not on the hub yet).
+class Refusal {
+  const Refusal(this.action, this.message);
+  final String action;
+  final String message;
+  @override
+  String toString() => '$action: $message';
+}
+
+/// One table written at first-run setup.
+class SetupTable {
+  const SetupTable({
+    required this.label,
+    required this.area,
+    required this.seats,
+  });
+  final String label;
+
+  /// Area key ('indoor', 'terrace', 'vip') or a name the owner typed.
+  final String area;
+  final int seats;
+}
+
+/// One dish or drink written at first-run setup. [section] is 'drinks' or
+/// 'food'.
+class SetupItem {
+  const SetupItem({
+    required this.section,
+    required this.name,
+    required this.priceSantim,
+  });
+  final String section;
+  final Bilingual name;
+  final int priceSantim;
+}
+
+/// What the owner chose at first-run setup.
+class CafeSetup {
+  const CafeSetup({
+    required this.name,
+    required this.area,
+    required this.tables,
+    required this.menu,
+    required this.tax,
+  });
+  final String name;
+  final String area;
+  final List<SetupTable> tables;
+  final List<SetupItem> menu;
+  final TaxSettings tax;
+}

@@ -28,3 +28,12 @@ flutter:
   # Alert tones (tools/prototype/gen_alert_sounds.py).
   assets:
     - assets/sounds/
+
+# Hub mode stores the café in an encrypted database (BULA-104, D-25). Flutter
+# reads build-hook options from the app's pubspec only, so this repeats
+# hub_core's: bundled SQLite3MultipleCiphers. Without it the hub refuses to
+# open (plain SQLite has no encryption).
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
