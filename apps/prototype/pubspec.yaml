@@ -1,5 +1,5 @@
 name: bula_prototype
-description: "BULA-103 interactive UI prototype. Mock data only; no business logic or network."
+description: "Bula staff screens: demo data by default, or a café hub (lib/hub/)."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -13,6 +13,10 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   cupertino_ui: ^1.1.0
+  # Hub mode (lib/hub/): the screens on real hub data. Not imported by the
+  # web build.
+  hub_core:
+    path: ../../packages/hub_core
 
 dev_dependencies:
   flutter_test:

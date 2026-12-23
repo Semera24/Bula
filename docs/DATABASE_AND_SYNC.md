@@ -135,6 +135,7 @@ Migration `cloud_0003_accounts` (2026-12-21) lets owners and operators manage ac
 | `menu_category.set`, `menu_item.set`, `dining_table.set` | same name | editMenuPrices (owner, manager) |
 | `tax_setting.set` | `tax_setting.set` | paymentAccountSettings (owner only) |
 | `visit.open` / `visit.close` | `visit.opened` / `visit.closed` | createOrder (waiter: own) / takePayment |
+| `visit.request_bill` | `visit.bill_requested` | viewEditSession (waiter: own visit) |
 | `order.place` | `order.placed` | createOrder (waiter: own) |
 | `order.mark_ready`, `order.report_issue` | `order.line_ready`, `order.line_issue` | kitchenPrep |
 | `order.serve` | `order.served` | confirmServed (waiter: own orders only) |
@@ -150,6 +151,8 @@ The kitchen stream gets orders with every `*_santim` field removed, at any depth
 ## Devices following the hub (app ↔ hub wiring, stage 1)
 
 A staff device loads `GET /v1/snapshot` (its business state as of a hub `seq`), then follows `/v1/stream?after_seq=<seq>`. Both are scoped the same way: counter devices see every business entity, the kitchen sees orders only and never a `*_santim` field, the payment phone sees nothing. `HubMirror` (hub_core) applies the streamed events with the same `projectEntity` rule as the hub and the cloud, so a device's copy equals a fresh snapshot (tested after a full café day, from the start and from the middle). `HubLink` keeps one device connected over the pinned TLS link: snapshot once, follow the stream, reconnect with backoff and catch up from the last event, load a new snapshot when the hub asks (`resnapshot`) or another hub writer took over, and stop for good when the device is unknown or revoked. Commands still go through `LanClient.send` (same command id on every retry).
+
+Stage 2a: `apps/prototype/lib/hub/` holds `HubRestaurantStore`, the screens' `RestaurantRepository` on hub data, through a `HubPort` (`LocalHubPort`: the hub in the same process, for the hub phone and tests). `visit.open` takes an optional `guests` (1..50), and `visit.request_bill` marks the bill asked for; both live in the visit's state only, not in table columns (staff display, not bookkeeping).
 
 Known limit: the snapshot carries every business entity the hub holds, closed visits included. Fine for a pilot; before a café has months of history it should send only open visits and recent days.
 

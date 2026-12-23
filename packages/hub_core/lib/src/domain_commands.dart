@@ -29,6 +29,8 @@ const Map<String, Perm> domainCommandPerms = {
   'tax_setting.set': Perm.paymentAccountSettings,
   'visit.open': Perm.createOrder,
   'visit.close': Perm.takePayment,
+  // Staff app wiring: the waiter asks the cashier for the bill.
+  'visit.request_bill': Perm.viewEditSession,
   'order.place': Perm.createOrder,
   'order.mark_ready': Perm.kitchenPrep,
   'order.report_issue': Perm.kitchenPrep,
@@ -57,6 +59,7 @@ String? domainResourceOwner(
 ) => switch (type) {
   'visit.open' || 'order.place' || 'adjustment.request' => senderActorId,
   'order.serve' => entity?['placed_by'] as String?,
+  'visit.request_bill' => entity?['opened_by'] as String?,
   _ => null,
 };
 
@@ -237,10 +240,18 @@ Decision decideDomain(
         code = newCode();
       }
       if (open.contains(code)) return _err(_conflict('no free visit code'));
+      // Guests at the table: shown to staff only, optional.
+      final guests = p['guests'];
+      if (guests != null && _int(guests, 1, 50) == null) {
+        return _err(_invalid('guests 1..50'));
+      }
       return (
         'visit.opened',
         {
           'table_id': table,
+          'guests': guests,
+          'bill_requested_by': null,
+          'bill_requested_at': null,
           'code': code,
           'status': 'open',
           'opened_by': actor,
@@ -251,6 +262,21 @@ Decision decideDomain(
         null,
       );
 
+    case 'visit.request_bill':
+      if (current == null || !_isA(view, 'visit', cmd.entityId)) {
+        return _err(_invalid('no such visit'));
+      }
+      if (current['status'] != 'open') {
+        return _err(_conflict('visit is not open'));
+      }
+      if (current['bill_requested_at'] != null) {
+        return _err(_conflict('bill already requested'));
+      }
+      return (
+        'visit.bill_requested',
+        {'bill_requested_by': actor, 'bill_requested_at': now},
+        null,
+      );
     case 'visit.close':
       if (current == null || !_isA(view, 'visit', cmd.entityId)) {
         return _err(_invalid('no such visit'));

@@ -258,3 +258,13 @@ Current phase: 2 — orders and bills (BULA-201/202/203, D-34) built in the engi
 - Fix found by the tests: the stream server never read what a device sent, so a device's hang-up was noticed only at the ping timeout (about 10 s). It now drains incoming frames; the LAN tests went from 44 s to 4 s.
 - Tests: `test/mirror_test.dart` 10 (4 without network: full café day from the start and from the middle equals a fresh snapshot; kitchen sees no money; old events ignored and resets; 6 over pinned TLS: two tablets see each other's changes, catch-up without a new snapshot, kitchen without money, unknown device refused, revoked while live, hub unreachable).
 - Not done: the screens still use demo data (stage 2); the snapshot sends closed visits too (limit noted in DATABASE_AND_SYNC).
+
+## 2026-12-23 — App ↔ hub wiring, stage 2a: the screens' store on hub data (branch hub/stage1)
+
+- `apps/prototype/lib/hub/hub_store.dart`: `HubRestaurantStore` implements the screens' `RestaurantRepository` on the hub: staff, menu, tables (free, seated, ordered, ready, bill asked), orders with the prices they were taken at, kitchen start, portions ready and issues, serve, bill, adjustments (waiter asks, owner decides, owner's own approved at once), tax changes as new settings, cash payments in parts, and the table closing by the hub's rule. Alerts (new order, food ready, problem, refused, bill asked, approval needed, paid) come from the hub's events.
+- `hub_port.dart`: `HubPort`, with `LocalHubPort` for the hub in the same process. The Wi-Fi port for other phones is stage 2b.
+- Hub: `visit.request_bill` and optional `guests` on `visit.open` (state only, no new columns).
+- Refused with a reason (`refusals`), never faked: digital payments (need the SMS phone's transaction number), SMS matching, tip payouts and added tips, supplies, expenses (D-42).
+- The app now depends on `hub_core`; the web build still compiles (checked, 113 s) because nothing on the web path imports `lib/hub/`.
+- Tests: prototype 70 (7 new in `test/hub_store_test.dart`: reading, a whole table end to end with the screens' total equal to the hub's, adjustments and four-eyes, kitchen refusal and alerts, permissions on menu and tax, refusals, PIN lockout).
+- Not done (stage 2b): the screens showing refusals; the first-run menu and table set-up in hub mode; the Wi-Fi port with instant local feedback; a hub-mode start in the app.

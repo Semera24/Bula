@@ -22,6 +22,7 @@ const _replacing = {
 /// Event types that change some fields of an existing entity.
 const _merging = {
   'visit.closed',
+  'visit.bill_requested',
   'order.served',
   'order.started',
   'order.rejected',
